@@ -1,0 +1,9 @@
+# Version 2 (LED_MODE 2): 4 chained 74HC595, one LED per box. Build with: ..\sim.ps1 -Mode 2
+[wokwi]
+version = 1
+firmware = '../build-v2/FINAL_workshop_code_DSUTD.ino.bin'
+elf = '../build-v2/FINAL_workshop_code_DSUTD.ino.elf'
+
+[[chip]]
+name = 'max30105'
+binary = '../chips/max30105.chip.wasm'

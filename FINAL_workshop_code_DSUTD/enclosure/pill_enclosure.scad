@@ -1,0 +1,124 @@
+// Pill box electronics enclosure (ESP32 + OLED + MAX30105 + DC jack + perfboard)
+// Export: openscad -D 'part="base"' -o base.stl pill_enclosure.scad   (same with "lid")
+// part = "assembly" shows both with ghost (%) parts so you can check clearances in preview (F5).
+// All module sizes below are typical values: MEASURE YOUR BOARDS and edit before printing.
+
+part = "assembly";   // "base" | "lid" | "assembly"
+
+// --- Box ---
+L = 130;  W = 85;  H = 40;   // inner size (mm)
+wall = 2;  floor_t = 2;  lid_t = 2;  r_out = 4;
+clr = 0.4;                   // fit clearance around boards
+
+// --- Lid screws: 4 corner posts, M3 self-tapping (or M3 x 10 pan head into the pilot holes) ---
+post_d = 7;  pilot_d = 2.5;  screw_d = 3.4;
+lip_h = 4;  lip_w = 1.2;  lip_clr = 0.3;
+
+// --- ESP32 DevKit (30-pin ~51.5 x 28.3; 38-pin ~55 x 28) ---
+esp = [51.5, 28.5];  pcb_t = 1.6;
+esp_z = 18;          // board height above floor: room for header pins + female jumpers underneath
+esp_pos = [0, W - post_d - esp[1] - 1];   // USB end against the left wall
+usb_hole = [12, 8];  // micro-USB plug overmould
+
+// --- Perfboard (V1: 70 x 50, V2: 90 x 70), M2 holes near corners ---
+perf = [70, 50];  perf_hole_inset = 2.5;  perf_standoff_h = 5;
+perf_pos = [L - perf[0] - 4, post_d + 1];
+
+// --- Panel parts ---
+dc_hole_d = 8;      // 5.5x2.1 panel jack with M8 thread; DC-099 style needs 11
+dc_pos = [100, 18]; // back wall: x, z
+strip_hole_d = 7;  strip_pos = [70, 10];  // right wall: y, z  (LED strip cable exit)
+led_hole_d = 5.2;  led_pos = [20, 44];    // lid: 5 mm status LED
+
+// --- On the lid (positions = lower-left corner of the PCB, inner XY coords) ---
+oled = [27.5, 28];  oled_pos = [8, 8];
+oled_win = [23.5, 12.5];  oled_win_off = [0, 2];  // visible area offset from PCB centre
+sensor = [15, 20];  sensor_pos = [40, 12];         // MAX30105/30102 breakout
+sensor_win_d = 10;  sensor_recess = 1;             // lid is lid_t - recess thick at the sensor
+rib = 1.5;  rib_h = 3;
+
+$fn = 48;
+eps = 0.01;
+
+// self-check: parts must stay inside the box and off each other
+assert(esp_pos.x + esp[0] + 2 < perf_pos.x, "ESP32 overlaps perfboard");
+assert(perf_pos.x + perf[0] <= L && perf_pos.y + perf[1] <= W, "perfboard outside box");
+assert(esp_pos.y + esp[1] <= W - post_d, "ESP32 hits a corner post");
+assert(oled_pos.x + oled[0] + 2 * rib < sensor_pos.x, "OLED overlaps sensor");
+assert(sensor_pos.x + sensor[0] <= L && sensor_pos.y + sensor[1] <= W, "sensor outside box");
+assert(esp_z + pcb_t + 6 < H - lip_h, "box too short for ESP32");
+
+module rbox(s, r) {
+  r = max(r, 0.5);
+  hull() for (x = [r, s[0] - r], y = [r, s[1] - r]) translate([x, y, 0]) cylinder(r = r, h = s[2]);
+}
+pc = post_d / 2 - 1;   // posts sink 1 mm into the walls (tangent cylinders make non-manifold STLs)
+module post_xy() { for (x = [pc, L - pc], y = [pc, W - pc]) translate([x, y]) children(); }
+
+module esp_cradle() {
+  e = esp + [clr, clr];  y0 = esp_pos.y;  top = esp_z + pcb_t + 2;
+  for (end = [[0, false], [e[0] - 3, true]]) translate([esp_pos.x + end[0], 0, 0]) {
+    translate([0, y0 - 2, 0]) cube([3, e[1] + 4, esp_z]);                     // ledge under the board end
+    for (y = [y0 - 2, y0 + e[1]]) translate([0, y, 0]) cube([3, 2, top]);     // side lips
+    if (end[1]) translate([3, y0 - 2, 0]) cube([2, e[1] + 4, top]);           // stop at the antenna end
+  }
+}
+
+module base() {
+  difference() {
+    union() {
+      difference() {
+        translate([-wall, -wall, -floor_t]) rbox([L + 2 * wall, W + 2 * wall, H + floor_t], r_out);
+        rbox([L, W, H + 1], r_out - wall);
+      }
+      post_xy() cylinder(d = post_d, h = H);
+      esp_cradle();
+      for (x = [perf_hole_inset, perf[0] - perf_hole_inset], y = [perf_hole_inset, perf[1] - perf_hole_inset])
+        translate([perf_pos.x + x, perf_pos.y + y, 0]) cylinder(d = 5, h = perf_standoff_h);
+    }
+    post_xy() translate([0, 0, H - 12]) cylinder(d = pilot_d, h = 13);
+    for (x = [perf_hole_inset, perf[0] - perf_hole_inset], y = [perf_hole_inset, perf[1] - perf_hole_inset])
+      translate([perf_pos.x + x, perf_pos.y + y, 1]) cylinder(d = 1.8, h = perf_standoff_h);
+    // USB (left wall), centred on the connector sitting on top of the PCB
+    translate([-wall - 1, esp_pos.y + esp[1] / 2, esp_z + pcb_t + 1.5])
+      rotate([0, 90, 0]) hull() for (d = [-1, 1]) translate([0, d * (usb_hole[0] - usb_hole[1]) / 2, 0])
+        cylinder(d = usb_hole[1], h = wall + 2);
+    translate([dc_pos.x, W - 1, dc_pos.y]) rotate([-90, 0, 0]) cylinder(d = dc_hole_d, h = wall + 2);
+    translate([L - 1, strip_pos.x, strip_pos.y]) rotate([0, 90, 0]) cylinder(d = strip_hole_d, h = wall + 2);
+  }
+}
+
+module lid() {   // modelled in place: z = 0 is the face resting on the walls
+  difference() {
+    union() {
+      translate([-wall, -wall, 0]) rbox([L + 2 * wall, W + 2 * wall, lid_t], r_out);
+      difference() {   // locating lip inside the walls
+        translate([lip_clr, lip_clr, -lip_h]) rbox([L - 2 * lip_clr, W - 2 * lip_clr, lip_h + eps], r_out - wall);
+        translate([lip_clr + lip_w, lip_clr + lip_w, -lip_h - 1]) cube([L - 2 * (lip_clr + lip_w), W - 2 * (lip_clr + lip_w), lip_h + 2]);
+        post_xy() translate([0, 0, -lip_h - 1]) cylinder(d = post_d + 1, h = lip_h + 2);
+      }
+      for (p = [[oled_pos, oled], [sensor_pos, sensor]])   // rib frames that hold each board (hot glue in)
+        translate([p[0].x - clr / 2 - rib, p[0].y - clr / 2 - rib, -rib_h]) difference() {
+          cube([p[1].x + clr + 2 * rib, p[1].y + clr + 2 * rib, rib_h + eps]);
+          translate([rib, rib, -1]) cube([p[1].x + clr, p[1].y + clr, rib_h + 2]);
+        }
+    }
+    post_xy() translate([0, 0, -1]) cylinder(d = screw_d, h = lid_t + 2);
+    translate([oled_pos.x + (oled[0] - oled_win[0]) / 2 + oled_win_off.x,
+               oled_pos.y + (oled[1] - oled_win[1]) / 2 + oled_win_off.y, -1]) cube([oled_win[0], oled_win[1], lid_t + 2]);
+    translate([sensor_pos.x - clr / 2, sensor_pos.y - clr / 2, -1]) cube([sensor[0] + clr, sensor[1] + clr, sensor_recess + 1]);
+    translate([sensor_pos.x + sensor[0] / 2, sensor_pos.y + sensor[1] / 2, -1]) cylinder(d = sensor_win_d, h = lid_t + 2);
+    translate([led_pos.x, led_pos.y, -1]) cylinder(d = led_hole_d, h = lid_t + 2);
+  }
+}
+
+module ghosts() {
+  %translate([esp_pos.x, esp_pos.y, esp_z]) cube([esp[0], esp[1], pcb_t + 3]);
+  %translate([perf_pos.x, perf_pos.y, perf_standoff_h]) cube([perf[0], perf[1], 20]);   // 20 mm: upright TO-220
+  %translate([oled_pos.x, oled_pos.y, H - 10]) cube([oled[0], oled[1], 10]);
+  %translate([sensor_pos.x, sensor_pos.y, H - 6]) cube([sensor[0], sensor[1], 6]);
+}
+
+if (part == "base") base();
+else if (part == "lid") translate([0, W, lid_t]) rotate([180, 0, 0]) lid();  // print face-down
+else { base(); translate([0, 0, H]) lid(); ghosts(); }

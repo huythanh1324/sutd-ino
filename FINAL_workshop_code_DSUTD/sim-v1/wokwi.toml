@@ -1,0 +1,9 @@
+# Version 1 (LED_MODE 1): whole strip on one MOSFET, shown as one LED on GPIO 27. Build with: ..\sim.ps1 -Mode 1
+[wokwi]
+version = 1
+firmware = '../build-v1/FINAL_workshop_code_DSUTD.ino.bin'
+elf = '../build-v1/FINAL_workshop_code_DSUTD.ino.elf'
+
+[[chip]]
+name = 'max30105'
+binary = '../chips/max30105.chip.wasm'

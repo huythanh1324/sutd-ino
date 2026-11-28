@@ -1,0 +1,10 @@
+# Version 3 (LED_MODE 3): addressable WS2812B, shown as a 7 x 4 LED grid (box 0 = top-left, numbered row by row).
+# Build with: ..\sim.ps1 -Mode 3
+[wokwi]
+version = 1
+firmware = '../build-v3/FINAL_workshop_code_DSUTD.ino.bin'
+elf = '../build-v3/FINAL_workshop_code_DSUTD.ino.elf'
+
+[[chip]]
+name = 'max30105'
+binary = '../chips/max30105.chip.wasm'

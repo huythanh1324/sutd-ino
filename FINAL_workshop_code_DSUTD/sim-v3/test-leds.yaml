@@ -1,0 +1,21 @@
+# Box lights test (LED_MODE 3). Run from the sketch folder: .\sim.ps1 -Mode 3 -Seconds 25 -Scenario sim-v3/test-leds.yaml
+# Colours can't be checked with expect-pin, so the grid is saved as screenshots: box9.png, box0-and-9.png, taken.png
+name: Pill box lights v3
+version: 1
+author: pill-box
+steps:
+  - wait-serial: 'Starting HR + SpO2 readings...'
+  # Clock = Monday 07:59:50; 10 slots, slot 9 (07:00) is due
+  - write-serial: "{\"now\":1796025590,\"slots\":[{\"time\":\"s0\",\"at\":\"08:00\"},{\"time\":\"s1\",\"at\":\"20:00\"},{\"time\":\"s2\",\"at\":\"20:00\"},{\"time\":\"s3\",\"at\":\"20:00\"},{\"time\":\"s4\",\"at\":\"20:00\"},{\"time\":\"s5\",\"at\":\"20:00\"},{\"time\":\"s6\",\"at\":\"20:00\"},{\"time\":\"s7\",\"at\":\"20:00\"},{\"time\":\"s8\",\"at\":\"20:00\"},{\"time\":\"s9\",\"at\":\"07:00\"}]}\n"
+  - wait-serial: 'Box lit: 9'
+  - delay: 200ms
+  - take-screenshot: { part-id: boxes, save-to: box9.png }
+  # 08:00 arrives: box 0 lights too
+  - wait-serial: 'Box lit: 0'
+  - delay: 200ms
+  - take-screenshot: { part-id: boxes, save-to: box0-and-9.png }
+  # "Pills taken" from the app
+  - write-serial: "{\"taken\":true}\n"
+  - wait-serial: 'Boxes off: taken'
+  - delay: 200ms
+  - take-screenshot: { part-id: boxes, save-to: taken.png }

@@ -1,0 +1,11 @@
+# Arduino / Wokwi build output (rebuilt by FINAL_workshop_code_DSUTD/sim.ps1)
+FINAL_workshop_code_DSUTD/build-v*/
+# Arduino IDE "Export compiled binary" output
+FINAL_workshop_code_DSUTD/build/
+FINAL_workshop_code_DSUTD/chips/*.wasm
+# Downloaded by `wokwi-cli chip compile`
+FINAL_workshop_code_DSUTD/chips/wokwi-api.h
+# pill-app's old standalone repo (Expo template "Initial commit"), kept as a backup
+pill-app/.git-old/
+# Simulator test screenshots
+FINAL_workshop_code_DSUTD/sim-v*/*.png

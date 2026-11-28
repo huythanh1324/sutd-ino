@@ -1,0 +1,26 @@
+# Box lights test (LED_MODE 1). Run from the sketch folder: .\sim.ps1 -Mode 1 -Seconds 25 -Scenario sim-v1/test-leds.yaml
+# (needs ~20 s of sim time; longer runs can hit the free plan's 5-minute connection limit)
+name: Pill box lights
+version: 1
+author: pill-box
+steps:
+  - wait-serial: 'Starting HR + SpO2 readings...'
+  # What the app sends: clock = Monday 07:59:50, two slots
+  - write-serial: "{\"now\":1796025590,\"slots\":[{\"time\":\"morning\",\"at\":\"08:00\",\"blue\":1,\"red\":2,\"vitamin\":1},{\"time\":\"night\",\"at\":\"22:00\",\"red\":1}]}\n"
+  # Before 08:00, yesterday's 22:00 dose (slot 1) is still due
+  - wait-serial: 'Box lit: 1'
+  - delay: 100ms
+  - expect-pin: { part-id: esp, name: 27, value: 1 }
+  # 08:00 arrives: slot 0 lights too
+  - wait-serial: 'Box lit: 0'
+  # OLED opens on the "take now" screen for slot 0 (shown as "Slot 1")
+  - delay: 500ms
+  - take-screenshot: { part-id: oled, save-to: oled-take-now.png }
+  # ~3 s later it switches back to heart rate / SpO2
+  - delay: 3500ms
+  - take-screenshot: { part-id: oled, save-to: oled-vitals.png }
+  # What the app's "Pills taken" button sends
+  - write-serial: "{\"taken\":true}\n"
+  - wait-serial: 'Boxes off: taken'
+  - delay: 100ms
+  - expect-pin: { part-id: esp, name: 27, value: 0 }
