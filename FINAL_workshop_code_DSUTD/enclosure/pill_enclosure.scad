@@ -27,7 +27,12 @@ perf_pos = [L - perf[0] - 4, post_d + 1];
 // --- Panel parts ---
 dc_hole_d = 8;      // 5.5x2.1 panel jack with M8 thread; DC-099 style needs 11
 dc_pos = [100, 18]; // back wall: x, z
-strip_hole_d = 7;  strip_pos = [70, 10];  // right wall: y, z  (LED strip cable exit)
+strip_hole_d = 7;  strip_pos = [70, 25];  // right wall: y, z  (LED strip cable exit, above the strap)
+
+// --- Strap loops: pill box sits against the right wall. A velcro strap / zip ties run through
+// the front and back loops and around the pill box's sides (below its lids), pulling the two together.
+strap_w = 13;  strap_gap = 3;   // fits 12 mm velcro or zip ties up to ~2.5 mm thick
+loop_t = 2.5;  loop_len = 10;
 led_hole_d = 5.2;  led_pos = [20, 44];    // lid: 5 mm status LED
 
 // --- On the lid (positions = lower-left corner of the PCB, inner XY coords) ---
@@ -47,6 +52,7 @@ assert(esp_pos.y + esp[1] <= W - post_d, "ESP32 hits a corner post");
 assert(oled_pos.x + oled[0] + 2 * rib < sensor_pos.x, "OLED overlaps sensor");
 assert(sensor_pos.x + sensor[0] <= L && sensor_pos.y + sensor[1] <= W, "sensor outside box");
 assert(esp_z + pcb_t + 6 < H - lip_h, "box too short for ESP32");
+assert(strip_pos.y - strip_hole_d / 2 > strap_w + loop_t, "strip cable hole sits under the strap");
 
 module rbox(s, r) {
   r = max(r, 0.5);
@@ -64,6 +70,15 @@ module esp_cradle() {
   }
 }
 
+module strap_loops() {   // belt loops on the front and back walls, next to the right end
+  x0 = L + wall - r_out - 1 - loop_len;  z0 = -floor_t;  h = strap_w + 2 * loop_t;
+  for (side = [[-wall, -1], [W + wall, 1]]) translate([x0, side[0], z0]) mirror([0, side[1] < 0 ? 1 : 0, 0])
+    difference() {
+      translate([0, -1, 0]) cube([loop_len, 1 + strap_gap + loop_t, h]);    // 1 mm into the wall
+      translate([-1, 0, loop_t]) cube([loop_len + 2, strap_gap, strap_w]);
+    }
+}
+
 module base() {
   difference() {
     union() {
@@ -73,6 +88,7 @@ module base() {
       }
       post_xy() cylinder(d = post_d, h = H);
       esp_cradle();
+      strap_loops();
       for (x = [perf_hole_inset, perf[0] - perf_hole_inset], y = [perf_hole_inset, perf[1] - perf_hole_inset])
         translate([perf_pos.x + x, perf_pos.y + y, 0]) cylinder(d = 5, h = perf_standoff_h);
     }
