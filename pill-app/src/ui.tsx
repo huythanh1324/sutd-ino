@@ -74,27 +74,45 @@ export function ConnBadge() {
   );
 }
 
-// The pill box: compartments 1..count, 4 per row; the ones in `take` glow with their pill count
-export function PillGrid({ count, take = [], compact }: { count: number; take?: Pill[]; compact?: boolean }) {
-  const size = compact ? 30 : 56;
-  const rows = Array.from({ length: Math.ceil(count / 4) }, (_, r) =>
-    Array.from({ length: Math.min(4, count - r * 4) }, (_, c) => r * 4 + c + 1));
+// The pill box: compartments 1..count, 4 per row; the ones in `take` glow with their pill count.
+// With onPressBox the compartments are buttons (picking them for a dose).
+const BOX_DEPTH = 4;   // compartments in each column of the real box, front to back
+
+export function PillGrid({ count, take = [], compact, onPressBox }: {
+  count: number; take?: Pill[]; compact?: boolean; onPressBox?: (box: number) => void;
+}) {
+  // Drawn as the real box looks from its front (the screen side): compartment 1 front-left, 1-4 running
+  // away from you, then 5-8 in the next column to the right (enclosure/pillbox.scad, boxPixel() in the firmware).
+  const size = compact ? 30 : 52;
+  const cols = Math.ceil(count / BOX_DEPTH);
+  const rows = Array.from({ length: BOX_DEPTH }, (_, r) =>
+    Array.from({ length: cols }, (_, c) => c * BOX_DEPTH + BOX_DEPTH - r).filter((box) => box <= count));
   return (
-    <View style={{ gap: compact ? 4 : 8 }}>
+    <View style={{ gap: compact ? 4 : 6 }}>
       {rows.map((row) => (
         <View key={row[0]} style={s.gridRow}>
           {row.map((box) => {
             const n = take.find((p) => p.box === box)?.count;
-            return (
-              <View key={box} accessibilityLabel={`Compartment ${box}${n ? `, take ${n}` : ''}`}
-                style={[s.cell, { width: size, height: size }, !!n && s.cellOn]}>
+            const label = `Compartment ${box}${n ? `, take ${n}` : ''}`;
+            const style = [s.cell, { width: size, height: size }, !!n && s.cellOn];
+            const inner = (
+              <>
                 <Text style={[s.cellNum, compact && { fontSize: 11 }, !!n && { color: '#fff' }]}>{box}</Text>
                 {!!n && !compact && <Text style={s.cellCount}>×{n}</Text>}
-              </View>
+              </>
+            );
+            return onPressBox ? (
+              <Pressable key={box} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked: !!n }}
+                onPress={() => onPressBox(box)} style={({ pressed }) => [...style, pressed && { opacity: 0.6 }]}>
+                {inner}
+              </Pressable>
+            ) : (
+              <View key={box} accessibilityLabel={label} style={style}>{inner}</View>
             );
           })}
         </View>
       ))}
+      <Text style={[s.muted, { textAlign: 'center', fontSize: compact ? 11 : 13 }]}>Front of the box (screen side)</Text>
     </View>
   );
 }
@@ -137,7 +155,7 @@ export const s = StyleSheet.create({
   badge: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#E8F0FE', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
   badgeText: { fontSize: 14, color: C.text, fontWeight: '500' },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  gridRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  gridRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cell: { backgroundColor: C.cell, borderColor: C.cellBorder, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   cellOn: { backgroundColor: C.primary, borderColor: '#0B4FC4', borderWidth: 2.5, shadowColor: C.primary, shadowOpacity: 0.6, shadowRadius: 8, elevation: 6 },
   cellNum: { fontSize: 16, fontWeight: '700', color: C.primary },

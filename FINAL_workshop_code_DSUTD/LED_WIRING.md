@@ -2,8 +2,8 @@
 
 The box light works the same in all versions:
 
-- **Box N = slot N** in the app's schedule list (first slot = box 0, second = box 1, …, up to 20 boxes).
-- When a slot's time arrives, its box lights.
+- **Box N = compartment N + 1**, the number printed on its lid and shown in the app (box 0 = compartment 1, … box 19 = compartment 20). Seen from the front (screen side), compartment 1 is front-left, 1–4 run away from you, and 5–8 … 17–20 are the next columns to the right.
+- When a dose time arrives, the compartments in that dose light.
 - It flashes white, 10 s on and 10 s off, until you tap **Pills taken** in the app (`BLINK_MS` in the sketch).
 
 Pick the version in the sketch, near the "Pill box lights" section of `FINAL_workshop_code_DSUTD.ino`:

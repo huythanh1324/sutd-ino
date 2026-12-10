@@ -28,9 +28,12 @@ function EditSlot({ initial, isNew }: { initial: Slot; isNew: boolean }) {
   const [named, setNamed] = useState(!isNew); // a new time's name follows its time until the user types one
   const [picking, setPicking] = useState(false);
   const [h, m] = slot.at.split(':').map(Number);
-  const countOf = (box: number) => slot.pills.find((p) => p.box === box)?.count ?? 0;
+  const items = doseItems(slot);
+  // 0 pills drops the compartment from the dose
   const setCount = (box: number, count: number) =>
     setSlot({ ...slot, pills: [...slot.pills.filter((p) => p.box !== box), { box, count }].filter((p) => p.count > 0) });
+  // Tapping a compartment on the grid picks it (1 pill) or removes it
+  const toggle = (box: number) => setCount(box, items.some((p) => p.box === box) ? 0 : 1);
 
   const setTime = (at: string) => setSlot({ ...slot, at, name: named ? slot.name : nameFor(at) });
 
@@ -80,19 +83,23 @@ function EditSlot({ initial, isNew }: { initial: Slot; isNew: boolean }) {
         )}
       </Card>
 
-      <Text style={s.h2}>Pills from each compartment</Text>
-      <Card style={{ gap: 12 }}>
-        {Array.from({ length: MAX_BOXES }, (_, k) => k + 1).map((box) => (
-          <View key={box} style={s.rowBetween}>
-            <Text style={s.body}>Compartment {box}</Text>
-            <Stepper value={countOf(box)} min={0} max={9} label={`pills from compartment ${box}`} onChange={(n) => setCount(box, n)} />
+      <Text style={s.h2}>Compartments to open</Text>
+      <Card style={{ gap: 14 }}>
+        <Text style={s.muted}>Tap the compartments on your pill box to take pills from at this time. Tap again to remove one.</Text>
+        <View style={{ alignItems: 'center' }}>
+          <PillGrid count={MAX_BOXES} take={items} onPressBox={toggle} />
+        </View>
+        {items.length > 0 && <View style={s.divider} />}
+        {items.map((p) => (
+          <View key={p.box} style={s.rowBetween}>
+            <Text style={s.body}>Compartment {p.box}</Text>
+            <Stepper value={p.count} min={0} max={9} label={`pills from compartment ${p.box}`} onChange={(n) => setCount(p.box, n)} />
           </View>
         ))}
         <View style={s.divider} />
-        <View style={[s.row, { justifyContent: 'space-between' }]}>
-          <PillGrid compact count={MAX_BOXES} take={doseItems(slot)} />
-          <Text style={s.h2}>{plural(totalPills(slot))} in total</Text>
-        </View>
+        <Text style={[s.h2, { textAlign: 'center' }]}>
+          {items.length ? `${plural(totalPills(slot))} from ${plural(items.length, 'compartment')}` : 'No compartments picked yet'}
+        </Text>
       </Card>
 
       <Text style={s.h2}>Repeat on</Text>
