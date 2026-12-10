@@ -5,7 +5,6 @@
   "parts": [
     { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
     { "type": "board-ssd1306", "id": "oled", "top": -40, "left": 220, "attrs": { "i2cAddress": "0x3c" } },
-    { "type": "chip-max30105", "id": "max", "top": 140, "left": 240, "attrs": { "bpm": "72", "finger": "1" } },
     {
       "type": "wokwi-led-matrix",
       "id": "boxes",
@@ -21,10 +20,6 @@
     [ "esp:22", "oled:SCL", "yellow", [] ],
     [ "esp:3V3", "oled:VCC", "red", [] ],
     [ "esp:GND.1", "oled:GND", "black", [] ],
-    [ "esp:21", "max:SDA", "green", [] ],
-    [ "esp:22", "max:SCL", "yellow", [] ],
-    [ "esp:3V3", "max:VCC", "red", [] ],
-    [ "esp:GND.1", "max:GND", "black", [] ],
     [ "esp:27", "boxes:DIN", "green", [] ],
     [ "esp:5V", "boxes:VDD", "red", [] ],
     [ "esp:GND.2", "boxes:VSS", "black", [] ]

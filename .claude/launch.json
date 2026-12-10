@@ -1,0 +1,4 @@
+{ "version": "0.0.1", "configurations": [
+  { "name": "viewer", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "8765", "-d", "FINAL_workshop_code_DSUTD/viewer"], "port": 8765 },
+  { "name": "assembly3d", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "8766", "-d", "FINAL_workshop_code_DSUTD/assembly3d"], "port": 8766 }
+] }

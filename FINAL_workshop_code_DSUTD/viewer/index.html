@@ -1,0 +1,420 @@
+<title>PillPal 3D Model</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: one big 3D stage with a floating toolbar, and a narrow story panel beside it (stacks under it on phones). */
+:root {
+  --bg: #eef2f4; --surface: #ffffff; --ink: #14212b; --muted: #5b6b76; --line: #d5dee3;
+  --accent: #0f7c74; --accent-ink: #ffffff; --lit: #1fb85a; --lit-soft: #e3f7ea;
+  --stage-a: #f9fbfc; --stage-b: #dfe7eb;
+  --display: "Sora", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1519; --surface: #172027; --ink: #e6eef2; --muted: #93a4ae; --line: #2a3a45;
+  --accent: #3cc4b6; --accent-ink: #062a27; --lit: #3ddc7a; --lit-soft: #143323;
+  --stage-a: #1c2730; --stage-b: #0b1013; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1519; --surface: #172027; --ink: #e6eef2; --muted: #93a4ae; --line: #2a3a45;
+  --accent: #3cc4b6; --accent-ink: #062a27; --lit: #3ddc7a; --lit-soft: #143323;
+  --stage-a: #1c2730; --stage-b: #0b1013; color-scheme: dark }
+
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.5; }
+.wrap { padding-block: 20px 28px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; max-width: 1500px; margin: 0 auto; }
+@media (max-width: 900px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
+
+.stage { position: relative; height: min(80vh, 760px); min-height: 420px; border-radius: 18px; overflow: hidden;
+  background: radial-gradient(120% 90% at 35% 20%, var(--stage-a), var(--stage-b)); border: 1px solid var(--line); }
+@media (max-width: 900px) { .stage { height: 62vh; min-height: 360px; } }
+.stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.stage canvas:active { cursor: grabbing; }
+
+.toolbar { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+.group { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid var(--line); backdrop-filter: blur(8px); pointer-events: auto; }
+.toolbar button { font: 500 13px/1 var(--body); color: var(--ink); background: transparent; border: 0; border-radius: 8px; padding: 8px 11px; cursor: pointer; }
+.toolbar button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.toolbar button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hint { position: absolute; left: 12px; bottom: 12px; right: 12px; font-size: 12.5px; color: var(--muted); pointer-events: none; }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; }
+
+.tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.tag { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; transition: opacity .25s; }
+.tag.l { flex-direction: row-reverse; }
+.tag b { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 600 12px/1 var(--display);
+  background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.tag span { font: 500 12.5px/1.2 var(--body); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px; }
+@media (max-width: 600px) { .tag span { display: none; } }
+
+.panel { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+h1 { font: 700 30px/1.1 var(--display); margin: 4px 0 0; letter-spacing: -0.01em; text-wrap: balance; }
+.lede { color: var(--muted); margin: 0; max-width: 60ch; }
+h2 { font: 600 12px/1 var(--body); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; }
+
+.dose { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.dose-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.dose-head strong { font: 600 18px/1.2 var(--display); }
+.dose-head time { font: 500 14px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.pill-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pill-list li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px; background: var(--lit-soft); }
+.pill-list .num { font: 600 13px var(--mono); min-width: 2.2em; height: 26px; display: grid; place-items: center; border-radius: 6px; background: var(--lit); color: #06240f; }
+.pill-list .cnt { margin-left: auto; font: 500 13px var(--mono); }
+.pill-list button { border: 0; background: transparent; color: var(--muted); font: 500 12px var(--body); cursor: pointer; padding: 2px 4px; }
+.dose-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.dose-foot button { font: 500 13px var(--body); color: var(--accent); background: none; border: 0; cursor: pointer; padding: 0; }
+.empty { color: var(--muted); font-size: 14px; margin: 10px 0 0; }
+
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; counter-reset: s; }
+.steps li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; font-size: 14px; }
+.steps li::before { counter-increment: s; content: counter(s); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  font: 600 12px/1 var(--display); border: 1.5px solid var(--accent); color: var(--accent); }
+
+.parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.parts li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start; }
+.parts li b { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 600 11.5px/1 var(--display); background: var(--accent); color: var(--accent-ink); }
+.parts li.inside { opacity: .55; }
+.parts li.inside.on { opacity: 1; }
+.parts em { font-style: normal; color: var(--muted); }
+
+.specs { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 13.5px; }
+.specs dt { color: var(--muted); }
+.specs dd { margin: 0; font-variant-numeric: tabular-nums; }
+.note { font-size: 12.5px; color: var(--muted); margin: 0; }
+</style>
+
+<div class="wrap">
+  <div class="stage" id="stage">
+    <div class="loading" id="loading">Loading 3D model…</div>
+    <div class="tags" id="tags"></div>
+    <div class="toolbar">
+      <div class="group" role="group" aria-label="Camera view">
+        <button id="v-hero" aria-pressed="true">3/4 view</button>
+        <button id="v-top" aria-pressed="false">Top</button>
+        <button id="v-front" aria-pressed="false">Front</button>
+      </div>
+      <div class="group" role="group" aria-label="Display options">
+        <button id="t-lid" aria-pressed="false">Lift lid</button>
+        <button id="t-tags" aria-pressed="true">Labels</button>
+        <button id="t-spin" aria-pressed="false">Spin</button>
+      </div>
+    </div>
+    <div class="hint">Drag to rotate · scroll or pinch to zoom · right-drag to move · tap a compartment to light it</div>
+  </div>
+
+  <aside class="panel">
+    <div>
+      <h2>Smart pill box</h2>
+      <h1>PillPal</h1>
+    </div>
+    <p class="lede">A 28-compartment pill box with a small controller strapped to its side. Each compartment holds one kind of medicine. When a dose is due, the compartments to open light up green and the screen says how many pills to take from each.</p>
+
+    <section class="dose" aria-live="polite">
+      <div class="dose-head"><strong>Morning dose</strong><time>07:00</time></div>
+      <ul class="pill-list" id="pill-list"></ul>
+      <p class="empty" id="empty" hidden>No compartments lit. Tap one in the model to add it to this dose.</p>
+      <div class="dose-foot"><span id="total"></span><button id="taken">I've taken it</button></div>
+    </section>
+
+    <section>
+      <h2>How a dose works</h2>
+      <ol class="steps">
+        <li><span>The phone app sends the weekly schedule to the box over Bluetooth.</span></li>
+        <li><span>At dose time the due compartments light up and the screen shows each compartment and pill count.</span></li>
+        <li><span>Tap <strong>I've taken it</strong> in the app and the lights turn off. Snooze relights them 15 minutes later.</span></li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>Parts</h2>
+      <ul class="parts" id="parts"></ul>
+    </section>
+
+    <section>
+      <h2>Size</h2>
+      <dl class="specs">
+        <dt>Controller</dt><dd>134 × 89 × 42 mm</dd>
+        <dt>Pill box</dt><dd>184 × 90 × 24 mm, 7 × 4 compartments</dd>
+        <dt>Power</dt><dd>Rechargeable battery inside (USB only for programming)</dd>
+      </dl>
+    </section>
+    <p class="note">Concept model. The pill box is a stand-in sized from a typical weekly organiser, not measured from the real one.</p>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+<script>
+// Sizes copied from ../enclosure/pillbox_assembly.scad (mm, z up).
+const L = 130, W = 85, H = 40, LID_T = 2;
+const ROWS = 7, COLS = 4, CELL = [26, 22], T = 1.6, BOX_H = 24;
+const PB_X0 = L + 2 + 1, PB_Y0 = (W - (COLS * CELL[1] + T)) / 2;
+const LIFT = 55;
+
+const dose = new Map([[10, 2], [15, 1]]);   // compartment -> pills, as in the strip test
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+stage.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 5, 5000);
+camera.up.set(0, 0, 1);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.autoRotateSpeed = 1.2;
+controls.maxPolarAngle = Math.PI * 0.49;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9aa5, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75);
+sun.position.set(-120, -260, 420);
+sun.target.position.set(150, 40, 0);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -260, right: 260, top: 220, bottom: -220, near: 50, far: 1000 });
+sun.shadow.bias = -0.0005;
+scene.add(sun, sun.target);
+const fill = new THREE.DirectionalLight(0xdfefff, 0.3);
+fill.position.set(400, 300, 200);
+scene.add(fill);
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.ShadowMaterial({ opacity: 0.18 }));
+ground.position.z = -0.05;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05, ...o });
+const PARTS = {
+  base: mat(0xf4f4f1, { roughness: 0.7 }), lid: mat(0xf4f4f1, { roughness: 0.7 }), pillbox: mat(0xf7f7f4, { roughness: 0.6 }),
+  tabs_white: mat(0xffffff, { roughness: 0.4 }), tabs_orange: mat(0xff9a3c, { roughness: 0.4 }),
+  strap: mat(0x26262d, { roughness: 0.9 }), oled: mat(0x101018), sensor: mat(0x1a1a20, { roughness: 0.3 }),
+  led: mat(0xff2a1a, { emissive: 0x660000, roughness: 0.25 }), battery: mat(0xb8bfc8, { roughness: 0.35, metalness: 0.3 }),
+  esp: mat(0x1d3f6e), perf: mat(0x2f7a40),
+};
+const ON_LID = ['lid', 'oled', 'sensor', 'led'];   // ride up with "Lift lid"
+const lidGroup = new THREE.Group();
+scene.add(lidGroup);
+
+// --- OLED screen: a live canvas texture that mirrors the dose card ---
+const oledCanvas = Object.assign(document.createElement('canvas'), { width: 512, height: 226 });
+const oledTex = new THREE.CanvasTexture(oledCanvas);
+oledTex.encoding = THREE.sRGBEncoding;
+const screen = new THREE.Mesh(new THREE.PlaneGeometry(21.5, 9.5), new THREE.MeshBasicMaterial({ map: oledTex }));
+screen.position.set(21.75, 23.5, H + 0.05);
+lidGroup.add(screen);
+function drawOled() {
+  const g = oledCanvas.getContext('2d'), w = oledCanvas.width, h = oledCanvas.height;
+  g.fillStyle = '#02060c'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#8fd0ff'; g.textBaseline = 'top';
+  const items = [...dose].sort((a, b) => a[0] - b[0]);
+  if (!items.length) {
+    g.font = '600 56px monospace'; g.fillText('All taken', 24, 50);
+    g.font = '500 34px monospace'; g.fillText('Next  12:00', 24, 140);
+  } else {
+    g.font = '500 32px monospace'; g.fillText('TAKE NOW', 20, 12); g.fillText('07:00', w - 120, 12);
+    g.font = '700 58px monospace'; g.fillText('Morning', 20, 52);
+    g.font = '500 34px monospace';
+    items.slice(0, 2).forEach(([n, c], i) => { g.fillText('Box ' + n, 20, 128 + i * 44); g.fillText('x' + c, w - 80, 128 + i * 44); });
+    if (items.length > 2) { g.font = '500 24px monospace'; g.fillText('+' + (items.length - 2) + ' more', w - 160, 196); }
+  }
+  oledTex.needsUpdate = true;
+}
+
+// --- Compartment lids and LED glows, one mesh each so they can be lit by tapping ---
+const cells = [];
+const lidGeo = new THREE.BoxGeometry(CELL[0] - T - 0.6, CELL[1] - T - 0.6, 1.6);
+const glowGeo = new THREE.PlaneGeometry(CELL[0] - T - 3, CELL[1] - T - 3);
+function numberTexture(n) {
+  const c = Object.assign(document.createElement('canvas'), { width: 128, height: 108 });
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(255,255,255,0)'; g.fillRect(0, 0, 128, 108);
+  g.font = '600 40px Inter, Segoe UI, sans-serif'; g.fillStyle = 'rgba(30,45,55,0.75)';
+  g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(n, 12, 8);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+  const n = r * COLS + c + 1;
+  const x = PB_X0 + r * CELL[0] + T + (CELL[0] - T) / 2, y = PB_Y0 + c * CELL[1] + T + (CELL[1] - T) / 2;
+  const side = new THREE.MeshStandardMaterial({ color: 0xdfe9f5, transparent: true, opacity: 0.45, roughness: 0.25 });
+  const top = new THREE.MeshStandardMaterial({ color: 0xdfe9f5, transparent: true, opacity: 0.45, roughness: 0.25 });
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(CELL[0] - T - 0.6, CELL[1] - T - 0.6), new THREE.MeshBasicMaterial({ map: numberTexture(n), transparent: true, depthWrite: false }));
+  const lidMesh = new THREE.Mesh(lidGeo, [side, side, side, side, top, side]);
+  lidMesh.position.set(x, y, BOX_H - T + 0.8);
+  label.position.set(x, y, BOX_H + 0.02);
+  const glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ color: 0x35ff7a, transparent: true, opacity: 0.9 }));
+  glow.position.set(x, y, T + 0.65);
+  const light = new THREE.PointLight(0x3dff80, 0, 40, 2);
+  light.position.set(x, y, BOX_H - 6);
+  lidMesh.userData.n = n;
+  scene.add(lidMesh, label, glow, light);
+  cells.push({ n, lid: lidMesh, side, top, glow, light, center: new THREE.Vector3(x, y, BOX_H) });
+}
+function paintCells() {
+  for (const c of cells) {
+    const on = dose.has(c.n);
+    for (const m of [c.side, c.top]) {
+      m.color.set(on ? 0x2bd965 : 0xdfe9f5);
+      m.emissive.set(on ? 0x18c050 : 0x000000);
+      m.opacity = on ? 0.88 : 0.45;
+    }
+    c.glow.visible = on;
+    c.light.intensity = on ? 1.4 : 0;
+  }
+}
+
+// --- Labels ---
+const TAGS = [
+  { p: [10, 23.5, H + 2], t: 'Screen', l: true, d: 'shows which compartments to open and how many pills', lid: true },
+  { p: [47.5, 22, H + 2], t: 'Finger sensor', d: 'heart rate and blood oxygen (SpO₂) check', lid: true },
+  { p: [20, 44, H + 6.5], t: 'Status light', d: 'blinks while the sensor is reading', lid: true },
+  { p: [PB_X0 + 92, PB_Y0 + 90, BOX_H + 2], t: '28 compartments', d: 'one kind of medicine each, with an LED underneath' },
+  { p: [PB_X0 + 120, -6.5, 7], t: 'Velcro strap', d: 'through belt loops on the controller, holds the pill box' },
+  { p: [26, 62, 22.5], t: 'ESP32', d: 'Bluetooth link to the app, runs the schedule', inside: true },
+  { p: [91, 33, 20], t: 'Driver board', d: 'power for the LED strip', inside: true },
+  { p: [28, 27, 12], t: 'Battery', d: 'rechargeable pack, so the box works without a cable', inside: true },
+];
+const tagLayer = document.getElementById('tags');
+TAGS.forEach((g, i) => {
+  g.el = document.createElement('div');
+  g.el.className = g.l ? 'tag l' : 'tag';
+  g.el.innerHTML = `<b>${i + 1}</b><span>${g.t}</span>`;
+  tagLayer.append(g.el);
+  g.v = new THREE.Vector3();
+  const li = document.createElement('li');
+  if (g.inside) li.className = 'inside';
+  li.innerHTML = `<b>${i + 1}</b><span><strong>${g.t}</strong> <em>${g.d}${g.inside ? ' (lift the lid to see it)' : ''}</em></span>`;
+  g.li = li;
+  document.getElementById('parts').append(li);
+});
+
+// --- Dose card ---
+function renderDose() {
+  const list = document.getElementById('pill-list');
+  const items = [...dose].sort((a, b) => a[0] - b[0]);
+  list.innerHTML = '';
+  for (const [n, c] of items) {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="num">${n}</span><span>Compartment ${n}</span><span class="cnt">× ${c}</span>`;
+    const more = Object.assign(document.createElement('button'), { textContent: '+1', title: 'One more pill from compartment ' + n });
+    more.onclick = () => { dose.set(n, Math.min(dose.get(n) + 1, 9)); update(); };
+    li.append(more);
+    list.append(li);
+  }
+  const total = items.reduce((s, [, c]) => s + c, 0);
+  document.getElementById('empty').hidden = items.length > 0;
+  document.getElementById('total').textContent = items.length ? `${total} pill${total === 1 ? '' : 's'} from ${items.length} compartment${items.length === 1 ? '' : 's'}` : '';
+  document.getElementById('taken').textContent = items.length ? "I've taken it" : 'Reset demo';
+}
+function update() { paintCells(); drawOled(); renderDose(); }
+document.getElementById('taken').onclick = () => {
+  if (dose.size) dose.clear(); else { dose.set(10, 2); dose.set(15, 1); }
+  update();
+};
+
+// --- Tap a compartment to light it (ignore drags) ---
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(cells.map(c => c.lid))[0];
+  if (!hit) return;
+  const n = hit.object.userData.n;
+  dose.has(n) ? dose.delete(n) : dose.set(n, 1);
+  update();
+});
+
+// --- Load STL parts ---
+const loader = new THREE.STLLoader();
+// parts.json = { name: base64 binary STL }, made by export_parts.ps1 (STL files can't be served directly)
+fetch('parts.json').then(r => { if (!r.ok) throw r.status; return r.json(); }).then(all => {
+  for (const name of Object.keys(PARTS)) {
+    const geo = loader.parse(Uint8Array.from(atob(all[name]), ch => ch.charCodeAt(0)).buffer);
+    const m = new THREE.Mesh(geo, PARTS[name]);
+    m.castShadow = true; m.receiveShadow = true;
+    (ON_LID.includes(name) ? lidGroup : scene).add(m);
+  }
+  document.getElementById('loading').hidden = true;
+}).catch(() => { document.getElementById('loading').textContent = 'Could not load the model. Reload the page to try again.'; });
+
+// --- Views and toggles ---
+const TARGET = new THREE.Vector3(140, 42, 12);
+const VIEWS = {   // direction from the target, and half the width (mm) that must fit on screen
+  hero: [new THREE.Vector3(-150, -360, 260), 215],
+  top: [new THREE.Vector3(0, -1, 560), 215],
+  front: [new THREE.Vector3(0, -470, 90), 215],
+};
+let fly = null;
+function setView(k, instant) {
+  for (const b of ['hero', 'top', 'front']) document.getElementById('v-' + b).setAttribute('aria-pressed', String(b === k));
+  const [dir, half] = VIEWS[k], tgt = TARGET;
+  const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const to = tgt.clone().add(dir.clone().setLength(half / (tanV * Math.min(camera.aspect, 1.9))));
+  if (instant || reduceMotion) { camera.position.copy(to); controls.target.copy(tgt); controls.update(); return; }
+  fly = { from: camera.position.clone(), fromT: controls.target.clone(), to, toT: tgt.clone(), t: 0 };
+}
+['hero', 'top', 'front'].forEach(k => document.getElementById('v-' + k).onclick = () => setView(k));
+
+let lidUp = false, lidZ = 0;
+const toggle = (id, fn) => { const b = document.getElementById(id); b.onclick = () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); fn(on); }; };
+toggle('t-lid', on => { lidUp = on; TAGS.forEach(g => g.inside && g.li.classList.toggle('on', on)); });
+toggle('t-tags', on => { tagLayer.hidden = !on; });
+toggle('t-spin', on => { controls.autoRotate = on; });
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+resize();
+setView('hero', true);
+update();
+
+const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (fly) {
+    fly.t = Math.min(fly.t + dt / 0.9, 1);
+    const k = ease(fly.t);
+    camera.position.lerpVectors(fly.from, fly.to, k);
+    controls.target.lerpVectors(fly.fromT, fly.toT, k);
+    if (fly.t === 1) fly = null;
+  }
+  const goal = lidUp ? LIFT : 0;
+  lidZ += reduceMotion ? goal - lidZ : (goal - lidZ) * Math.min(dt * 6, 1);
+  lidGroup.position.z = lidZ;
+  if (!reduceMotion) {
+    const pulse = 0.8 + 0.2 * Math.sin(clock.elapsedTime * 3);
+    for (const c of cells) if (c.glow.visible) { c.glow.material.opacity = pulse; c.light.intensity = 1.4 * pulse; }
+  }
+  controls.update();
+  renderer.render(scene, camera);
+
+  if (!tagLayer.hidden) {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    for (const g of TAGS) {
+      g.v.set(...g.p);
+      if (g.lid) g.v.z += lidZ;
+      g.v.project(camera);
+      const show = (!g.inside || lidZ > LIFT * 0.6) && g.v.z < 1;
+      g.el.style.opacity = show ? 1 : 0;
+      g.el.style.transform = `translate(${(g.v.x * 0.5 + 0.5) * w - (g.l ? g.el.offsetWidth - 11 : 11)}px, ${(-g.v.y * 0.5 + 0.5) * h - 11}px)`;
+    }
+  }
+});
+</script>

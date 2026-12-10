@@ -1,11 +1,12 @@
 /*
-  Combined Heart Rate + SpO2 Test Sketch (MAX30105) + OLED Display for ESP32
-  SDA = GPIO21, SCL = GPIO22 (MAX30105, I2C)
+  PillPal pill box reminder for ESP32: OLED + lit compartments, set from the phone app over BLE.
 
-  Uses the buffer-based algorithm (maxim_heart_rate_and_oxygen_saturation),
-  which computes HR and SpO2 together from the same sample buffer.
-
-  OLED (SPI, 7-pin):
+  OLED, 4-pin I2C (OLED_I2C 1, the default):
+  -GND -> GND
+  -VCC -> 3.3V
+  -SCL -> GPIO 22
+  -SDA -> GPIO 21
+  OLED, 7-pin SPI (set OLED_I2C to 0):
   -GND -> GND
   -VCC -> 3.3V
   -D0 (SCK)  -> GPIO 18
@@ -13,45 +14,39 @@
   -RES       -> GPIO 4
   -DC        -> GPIO 2
   -CS        -> GPIO 5
+  Status LED on GPIO 26: flashes with the compartments while a dose is due.
 
-  BLE: advertises as "PulseOx". Readings are sent as text notifications
-  (e.g. "HR=72 bpm SpO2=98%"); view them with the nRF Connect app.
+  BLE: advertises as "PillPal". The phone app writes JSON to SCHEDULE_UUID, e.g.
+    {"now":1730448000,"slots":[{"time":"Morning","at":"07:00","days":31,"1":2,"3":1}]}
+  "now" is the phone's local time (epoch seconds) and sets the clock; "slots" is saved to flash.
+  Each slot is a dose: compartment number -> pill count (2 pills from box 1, 1 from box 3), "days" bit 0 = Monday.
+  A slot with no numbered keys (old {"blue":1} format) lights box N = slot N.
 
-  Pill schedule: the phone app writes JSON to SCHEDULE_UUID, e.g.
-    {"now":1730448000,"slots":[{"time":"morning","at":"08:00","blue":1,"red":2}]}
-  "now" is the phone's local time (epoch seconds) and sets the clock; "slots"
-  is saved to flash. The OLED top line shows the slot that is due right now.
+  Pill box lights (pick the hardware with LED_MODE 1-4, wiring in LED_WIRING.md):
+  when a dose is due, every compartment in it lights (compartment 1 = box 0) and
+  stays lit until the app writes {"taken":true}; {"snooze":15} turns them off for 15 min.
+  Serial accepts the same JSON lines.
 
-  Pill box lights (pick the hardware with LED_MODE, wiring in LED_WIRING.md):
-  box N lights when slot N (its position in the app's list) is due, and stays
-  lit until the app writes {"taken":true}. Serial accepts the same JSON lines.
-  While it is lit, the OLED alternates (~3 s each) between a "take now" screen
-  (Slot N+1, one line per pill with its count) and heart rate / SpO2.
+  OLED reminder screens:
+  - Home: clock, the next dose (name, time, countdown) and what it contains.
+  - Take now (while a dose is lit): dose name, time and one line per compartment with its pill count.
 */
 
 #include <Wire.h>
-#include "MAX30105.h"
-#include "spo2_algorithm.h"
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <BLEDevice.h>
 #include <BLEServer.h>
-#include <BLE2902.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
 #include <sys/time.h>
 
-MAX30105 particleSensor;
-
 // --- BLE config ---
-#define BLE_NAME "PulseOx"
+#define BLE_NAME "PillPal"
 #define SERVICE_UUID        "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
-#define CHARACTERISTIC_UUID "beb5483e-36e1-4688-b7f5-ea07361b26a8"
 #define SCHEDULE_UUID       "1c95d5e3-d8f7-413a-bf3d-7a2e5d7be87e"
 
-BLECharacteristic *bleChar;
 BLECharacteristic *scheduleChar;
-char phoneMsg[22] = "";  // last text from phone; 21 chars fit one OLED line
 
 // --- Pill schedule ---
 Preferences prefs;
@@ -63,22 +58,22 @@ bool clockSet = false;   // no battery clock: false after every reboot until the
 char pendingSchedule[513];
 volatile bool schedulePending = false;
 
-#define MAX_BOXES 28
-bool boxLit[MAX_BOXES];      // box N = slot N in the app's list
+#define MAX_BOXES 20
+bool boxLit[MAX_BOXES];      // box N = compartment N + 1
 bool boxesChanged = false;
+#define BLINK_MS 10000UL     // lit boxes flash: 10 s on, 10 s off, until taken
+unsigned long blinkStart = 0;
+bool blinkOn = true;
+int lastDueSlot = -1;        // schedule index of the dose due now
+time_t lastDueAt = 0;        // when it became due; changes for every occurrence
+time_t snoozeUntil = 0;      // 0 = not snoozed
+int snoozedSlot = -1;
+
+#define STATUS_LED 26
 
 // Restart advertising after the phone disconnects so it can reconnect
 class ServerCallbacks : public BLEServerCallbacks {
   void onDisconnect(BLEServer *server) { BLEDevice::startAdvertising(); }
-};
-
-// Called when the phone writes text to the characteristic
-class CharCallbacks : public BLECharacteristicCallbacks {
-  void onWrite(BLECharacteristic *c) {
-    Serial.print(F("Received from phone: "));
-    Serial.println(c->getValue().c_str());
-    strlcpy(phoneMsg, c->getValue().c_str(), sizeof(phoneMsg));
-  }
 };
 
 class ScheduleCallbacks : public BLECharacteristicCallbacks {
@@ -102,105 +97,170 @@ void applySchedule() {
       settimeofday(&tv, nullptr);
       clockSet = true;
     }
-    if (doc["slots"].is<JsonArray>()) {
-      scheduleJson = "";
-      serializeJson(doc["slots"], scheduleJson);
+    String json;
+    if (doc["slots"].is<JsonArray>()) serializeJson(doc["slots"], json);
+    if (json.length() && json != scheduleJson) {  // the app re-sends the same slots on every connect
+      scheduleJson = json;
       prefs.putString("slots", scheduleJson);
       deserializeJson(schedule, scheduleJson);
       Serial.print(F("Schedule saved: "));
       Serial.println(scheduleJson);
       memset(boxLit, 0, sizeof(boxLit));  // box numbers follow the slot order, which may have changed
       boxesChanged = true;
+      snoozeUntil = 0;
     }
     if (doc["taken"] | false) {
       memset(boxLit, 0, sizeof(boxLit));
       boxesChanged = true;
+      snoozeUntil = 0;
       Serial.println(F("Boxes off: taken"));
+    }
+    if (doc["snooze"].is<int>() && lastDueSlot >= 0) {  // minutes; the boxes go dark, then light again
+      snoozeUntil = time(nullptr) + doc["snooze"].as<int>() * 60;
+      snoozedSlot = lastDueSlot;
+      memset(boxLit, 0, sizeof(boxLit));
+      boxesChanged = true;
+      Serial.printf("Snoozed slot %d\n", snoozedSlot);
     }
   }
   // The write replaced the value; restore it so the app reads back the saved slots
   if (scheduleChar) scheduleChar->setValue(scheduleJson.c_str());
 }
 
-// Index of the slot with the latest "at" <= now; before the first slot of the day, yesterday's last slot.
-// -1 when there are no slots.
-int currentSlotIndex() {
-  time_t t = time(nullptr);
-  struct tm tm;
-  gmtime_r(&t, &tm);  // "now" was already local time, so no timezone here
-  int nowMin = tm.tm_hour * 60 + tm.tm_min;
+// Keys of a slot that are not pills
+bool metaKey(JsonPair p) { return p.key() == "time" || p.key() == "at" || p.key() == "days"; }
 
-  int best = -1, latest = -1, bestMin = -1, latestMin = -1, i = 0;
+// Compartment number of a pill key ("3" -> box 2), or -1 for a name key like "blue"
+int keyBox(JsonPair p) {
+  int box = atoi(p.key().c_str()) - 1;
+  return box < MAX_BOXES ? box : -1;
+}
+
+// Minutes since Monday 00:00 ("now" was already local time, so no timezone here)
+int weekMinute(time_t t) {
+  struct tm tm;
+  gmtime_r(&t, &tm);
+  return ((tm.tm_wday + 6) % 7) * 1440 + tm.tm_hour * 60 + tm.tm_min;
+}
+
+// Calls f(slot index, minute of the week) for every day a slot is on. "days" bit 0 = Monday; no "days" = every day.
+template <typename F> void forEachOccurrence(F f) {
+  int i = 0;
   for (JsonObject s : schedule.as<JsonArray>()) {
     int h = 0, m = 0;
     sscanf(s["at"] | "00:00", "%d:%d", &h, &m);
-    int mins = h * 60 + m;
-    if (mins <= nowMin && mins > bestMin) { best = i; bestMin = mins; }
-    if (mins > latestMin) { latest = i; latestMin = mins; }
+    int days = s["days"] | 127;
+    for (int d = 0; d < 7; d++) if (days >> d & 1) f(i, d * 1440 + h * 60 + m);
     i++;
   }
+}
+
+// The dose due now: the latest (day, time) at or before now; before this week's first one, last week's
+// last one. Sets `at` to when it became due (different for every occurrence). -1 when no dose is on.
+int dueSlot(time_t &at) {
+  time_t t = time(nullptr);
+  int nowMin = weekMinute(t), best = -1, bestMin = -1, latest = -1, latestMin = -1;
+  forEachOccurrence([&](int i, int mins) {
+    if (mins <= nowMin && mins > bestMin) { best = i; bestMin = mins; }
+    if (mins > latestMin) { latest = i; latestMin = mins; }
+  });
+  if (latest < 0) { at = 0; return -1; }
+  int ago = best >= 0 ? nowMin - bestMin : nowMin + 7 * 1440 - latestMin;  // minutes since it became due
+  at = (t / 60 - ago) * 60;
   return best >= 0 ? best : latest;
 }
 
-// OLED top line, e.g. "morning blue1 red2"
-String scheduleLine() {
-  if (schedule.as<JsonArray>().size() == 0) return F("Pulse Oximeter");
-  if (!clockSet) return F("Open app to set time");
-  JsonObject s = schedule[currentSlotIndex()].as<JsonObject>();
-  String line = s["time"] | "";
+// The next dose after this minute, wrapping into next week. Sets `at` to when it is due. -1 when no dose is on.
+int nextSlot(time_t &at) {
+  time_t t = time(nullptr);
+  int nowMin = weekMinute(t), best = -1, bestIn = 0;
+  forEachOccurrence([&](int i, int mins) {
+    int in = (mins - nowMin + 7 * 1440) % (7 * 1440);
+    if (in == 0) in = 7 * 1440;  // due this minute: that is the current dose, not the next
+    if (best < 0 || in < bestIn) { best = i; bestIn = in; }
+  });
+  at = best < 0 ? 0 : (t / 60 + bestIn) * 60;
+  return best;
+}
+
+// What a dose contains, e.g. "B1x2 B3x1" (or "blue1 red2" in the old format)
+String pillsText(JsonObject s) {
+  String line;
   for (JsonPair p : s) {
-    if (p.key() == "time" || p.key() == "at") continue;
-    line += ' ';
+    if (metaKey(p)) continue;
+    if (line.length()) line += ' ';
+    if (keyBox(p) >= 0) line += 'B';
     line += p.key().c_str();
+    if (keyBox(p) >= 0) line += 'x';
     line += p.value().as<int>();
   }
-  return line;  // shortcut: the OLED cuts this at 21 chars; scroll or use 2 lines if boxes get many colors
+  return line.length() ? line : String(F("No pills listed"));
 }
 
 // --- Pill box lights ---
 #ifndef LED_MODE
-#define LED_MODE 1  // 1 = non-addressable strip as one light (1 MOSFET)
+#define LED_MODE 3  // 1 =non-addressable strip as one light (1 MOSFET)
                     // 2 = non-addressable strip, one piece per box (74HC595 + ULN2803)
                     // 3 = addressable WS2812B strip, one LED per box
+                    // 4 = plain 5 mm LEDs straight on GPIO pins, one per box (demo)
 #endif
-#if LED_MODE == 1
+#if LED_MODE == 4
+// Box 0 (slot 1) on the first pin. Add or remove pins to match your LEDs; slots past the last pin get no LED.
+const int BOX_PINS[] = {27, 25, 33};
+#elif LED_MODE == 1
 #define STRIP_PIN 27   // MOSFET gate
 #elif LED_MODE == 2
 #define SR_DATA 25     // SER (pin 14) of the first 74HC595
 #define SR_CLOCK 33    // SRCLK (pin 11) of all chips
 #define SR_LATCH 32    // RCLK (pin 12) of all chips
-#define SR_OUTPUTS 32  // 4 chained chips x 8 outputs
+#define SR_OUTPUTS 32  // 3 chips are enough for 20 boxes; the extra 8 bits fall off the end (or feed a 4th chip)
 #elif LED_MODE == 3
 #include <Adafruit_NeoPixel.h>
 #define STRIP_PIN 27   // DIN of the first LED
-Adafruit_NeoPixel strip(MAX_BOXES, STRIP_PIN, NEO_GRB + NEO_KHZ800);
+// 60 LEDs/m strip cut into one 7-LED piece per row of 4 compartments (enclosure/pillbox.scad), every 2nd LED
+// under a compartment, pieces wired in a snake: compartments 1-4 = LEDs 1, 3, 5, 7 and 5-8 = LEDs 14, 12, 10, 8.
+#define BOX_COLS 4
+#define LED_STEP 2
+#define ROW_LEDS ((BOX_COLS - 1) * LED_STEP + 1)
+int boxPixel(int box) {
+  int row = box / BOX_COLS, col = box % BOX_COLS;
+  return row * ROW_LEDS + (row % 2 ? BOX_COLS - 1 - col : col) * LED_STEP;  // odd rows run back the other way
+}
+#define STRIP_LEDS (MAX_BOXES / BOX_COLS * ROW_LEDS)
+Adafruit_NeoPixel strip(STRIP_LEDS, STRIP_PIN, NEO_GRB + NEO_KHZ800);
 #else
-#error "LED_MODE must be 1, 2 or 3"
+#error "LED_MODE must be 1, 2, 3 or 4"
 #endif
-int lastDueSlot = -1;
-int pageTick = 0;  // loop count for alternating the OLED screens
+
+bool anyLit() {
+  for (bool lit : boxLit) if (lit) return true;
+  return false;
+}
 
 void showBoxes() {
+  digitalWrite(STATUS_LED, anyLit() && blinkOn);
 #if LED_MODE == 1
-  bool any = false;
-  for (bool lit : boxLit) any |= lit;
-  digitalWrite(STRIP_PIN, any);
+  digitalWrite(STRIP_PIN, anyLit() && blinkOn);
 #elif LED_MODE == 2
   // The first bit shifted travels to the last chip, so send box 31 first and box 0 (chip 1, QA) last
   for (int i = SR_OUTPUTS - 1; i >= 0; i--) {
-    digitalWrite(SR_DATA, i < MAX_BOXES && boxLit[i]);
+    digitalWrite(SR_DATA, i < MAX_BOXES && boxLit[i] && blinkOn);
     digitalWrite(SR_CLOCK, HIGH);
     digitalWrite(SR_CLOCK, LOW);
   }
   digitalWrite(SR_LATCH, HIGH);
   digitalWrite(SR_LATCH, LOW);
 #elif LED_MODE == 3
-  for (int i = 0; i < MAX_BOXES; i++) strip.setPixelColor(i, boxLit[i] ? strip.Color(0, 255, 0) : 0);
+  strip.clear();
+  for (int i = 0; i < MAX_BOXES; i++) if (boxLit[i] && blinkOn) strip.setPixelColor(boxPixel(i), strip.Color(255, 255, 255));
   strip.show();
+#elif LED_MODE == 4
+  for (int i = 0; i < (int)(sizeof(BOX_PINS) / sizeof(BOX_PINS[0])); i++) digitalWrite(BOX_PINS[i], boxLit[i] && blinkOn);
 #endif
 }
 
 void setupBoxes() {
+  pinMode(STATUS_LED, OUTPUT);
 #if LED_MODE == 1
   pinMode(STRIP_PIN, OUTPUT);
 #elif LED_MODE == 2
@@ -209,31 +269,70 @@ void setupBoxes() {
   pinMode(SR_LATCH, OUTPUT);
 #elif LED_MODE == 3
   strip.begin();
-  strip.setBrightness(50);  // keeps 28 LEDs well within a USB supply
+  strip.setBrightness(50);  // keeps 35 LEDs well within a USB supply
+  // Wiring check at boot: every LED on the strip for 3 s (power and solder joints), then compartments 1-3
+  // one at a time for 1 s each (snake order)
+  strip.fill(strip.Color(255, 255, 255));
+  strip.show();
+  delay(3000);
+  for (int i = 0; i < 3; i++) {
+    strip.clear();
+    strip.setPixelColor(boxPixel(i), strip.Color(255, 255, 255));
+    strip.show();
+    delay(1000);
+  }
+  strip.clear();
+#elif LED_MODE == 4
+  for (int pin : BOX_PINS) pinMode(pin, OUTPUT);
+  // Wiring check at boot: each LED alone for 1 s in slot order, then all on for 3 s
+  for (int pin : BOX_PINS) { digitalWrite(pin, HIGH); delay(1000); digitalWrite(pin, LOW); }
+  for (int pin : BOX_PINS) digitalWrite(pin, HIGH);
+  delay(3000);
 #endif
   showBoxes();  // all off (74HC595 outputs are random at power-up)
 }
 
-// A box lights once when its slot's time arrives and stays lit until "taken"
-void updateBoxes() {
-  int due = clockSet ? currentSlotIndex() : -1;
-  if (due != lastDueSlot) {
-    lastDueSlot = due;
-    if (due >= 0 && due < MAX_BOXES && !boxLit[due]) {
-      boxLit[due] = boxesChanged = true;
-      pageTick = 0;  // OLED opens on the "take now" screen
-      Serial.printf("Box lit: %d\n", due);
-    }
+// Light every compartment in a dose; a dose with no numbered keys (old format) is box = slot index
+void lightSlot(int slot) {
+  bool numbered = false;
+  for (JsonPair p : schedule[slot].as<JsonObject>()) {
+    int box = keyBox(p);
+    if (metaKey(p) || box < 0) continue;
+    numbered = true;
+    if (p.value().as<int>() <= 0) continue;
+    boxLit[box] = true;
+    Serial.printf("Box lit: %d\n", box);
   }
+  if (!numbered && slot < MAX_BOXES) {
+    boxLit[slot] = true;
+    Serial.printf("Box lit: %d\n", slot);
+  }
+  boxesChanged = true;
+  blinkStart = millis();  // start each dose on the "on" half
+}
+
+// A dose's boxes light once when its time arrives and stay lit until "taken"
+void updateBoxes() {
+  time_t at = 0;
+  int slot = clockSet ? dueSlot(at) : -1;
+  if (snoozeUntil && time(nullptr) >= snoozeUntil) {
+    snoozeUntil = 0;
+    if (snoozedSlot >= 0 && snoozedSlot < (int)schedule.as<JsonArray>().size()) lightSlot(snoozedSlot);
+  }
+  if (at != lastDueAt) {
+    lastDueAt = at;
+    lastDueSlot = slot;
+    if (slot >= 0) lightSlot(slot);
+  }
+  bool on = (millis() - blinkStart) / BLINK_MS % 2 == 0;
+  if (on != blinkOn) { blinkOn = on; boxesChanged = true; }
   if (boxesChanged) showBoxes();
   boxesChanged = false;
 }
 
-// --- I2C pins (ESP32) ---
-#define SDA_PIN 21
-#define SCL_PIN 22
-
-// --- OLED (SPI) config ---
+// --- OLED config ---
+#define OLED_I2C 1     // 1 = 4-pin I2C module (GND VCC SCL SDA), 0 = 7-pin SPI module
+#define OLED_ADDR 0x3C // I2C address; a few modules use 0x3D (printed on the back)
 #define SCREEN_WIDTH 128
 #define SCREEN_HEIGHT 64
 
@@ -243,181 +342,171 @@ void updateBoxes() {
 #define OLED_CS    5
 #define OLED_RESET 4
 
-#ifdef WOKWI  // simulator build (see sim.ps1): Wokwi's SSD1306 is I2C-only, so it shares the sensor's bus
+#if OLED_I2C || defined(WOKWI)  // the simulator (sim.ps1) is I2C-only too
+#define SDA_PIN 21
+#define SCL_PIN 22
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 #else
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, OLED_MOSI, OLED_CLK, OLED_DC, OLED_RESET, OLED_CS);
 #endif
 
-uint32_t irBuffer[100];
-uint32_t redBuffer[100];
+const char *const WEEKDAYS[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
 
-int32_t bufferLength = 100;
-int32_t spo2;
-int8_t validSPO2;
-int32_t heartRate;
-int8_t validHeartRate;
-
-#define MIN_PLAUSIBLE_HR 40
-#define MAX_PLAUSIBLE_HR 180
-#define MIN_PLAUSIBLE_SPO2 70  // was 90: hid real low readings and uncalibrated boards that read a few % low
-#define FINGER_THRESHOLD 50000
-
-bool fingerPresent = false;
-byte readLED = 26;
-
-void filterHeartRate() {
-  if (heartRate < MIN_PLAUSIBLE_HR || heartRate > MAX_PLAUSIBLE_HR) {
-    validHeartRate = 0;
-  }
+// "08:05" for a time_t (already local time)
+String hhmm(time_t t) {
+  struct tm tm;
+  gmtime_r(&t, &tm);
+  char buf[6];
+  snprintf(buf, sizeof(buf), "%02d:%02d", tm.tm_hour, tm.tm_min);
+  return buf;
 }
 
-void filterSpO2() {
-  if (spo2 < MIN_PLAUSIBLE_SPO2) {
-    validSPO2 = 0;
-  }
+// Countdown, e.g. "in 3h 18m", "in 2d 4h", "in 12m"
+String countdown(time_t at) {
+  long m = (at - time(nullptr) + 59) / 60;
+  char buf[16];
+  if (m >= 1440) snprintf(buf, sizeof(buf), "in %ldd %ldh", m / 1440, m % 1440 / 60);
+  else if (m >= 60) snprintf(buf, sizeof(buf), "in %ldh %ldm", m / 60, m % 60);
+  else snprintf(buf, sizeof(buf), "in %ldm", m < 1 ? 1 : m);
+  return buf;
 }
 
-void checkFingerPresent() {
-  // Every sample must be above threshold: a window where the finger lifted even briefly gives garbage HR/SpO2
-  uint32_t irMin = irBuffer[0];
-  for (byte i = 1; i < bufferLength; i++) if (irBuffer[i] < irMin) irMin = irBuffer[i];
-
-  fingerPresent = (irMin > FINGER_THRESHOLD);
-  if (!fingerPresent) {
-    validHeartRate = 0;
-    validSPO2 = 0;
+// Top bar on every screen: weekday + clock on the left, a title on the right
+void drawHeader(const __FlashStringHelper *title) {
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setCursor(0, 0);
+  if (clockSet) {
+    time_t t = time(nullptr);
+    struct tm tm;
+    gmtime_r(&t, &tm);
+    display.print(WEEKDAYS[tm.tm_wday]);
+    display.print(' ');
+    display.print(hhmm(t));
   }
+  int16_t x, y;
+  uint16_t w, h;
+  display.getTextBounds(title, 0, 0, &x, &y, &w, &h);
+  display.setCursor(SCREEN_WIDTH - w, 0);
+  display.print(title);
+  display.drawLine(0, 10, SCREEN_WIDTH - 1, 10, SSD1306_WHITE);
 }
 
-// Maxim's peak finder counts every noise ripple as a beat (height threshold only 30-60 counts,
-// beats allowed 0.16 s apart), so HR reads far too high. Feed it a smoothed copy instead.
-// Both channels get the same smoothing, so the red/IR ratio used for SpO2 is kept.
-// shortcut: 7-sample (0.28 s) average also damps real HR above ~150 bpm; fine at rest, lower SMOOTH_N for exercise.
-#define SMOOTH_N 7
-uint32_t irSmooth[100], redSmooth[100];
-
-void runAlgorithm() {
-  for (int32_t i = 0; i < bufferLength; i++) {
-    int32_t a = i - SMOOTH_N / 2 < 0 ? 0 : i - SMOOTH_N / 2;
-    int32_t b = i + SMOOTH_N / 2 >= bufferLength ? bufferLength - 1 : i + SMOOTH_N / 2;
-    uint32_t si = 0, sr = 0;
-    for (int32_t j = a; j <= b; j++) { si += irBuffer[j]; sr += redBuffer[j]; }
-    irSmooth[i] = si / (b - a + 1);
-    redSmooth[i] = sr / (b - a + 1);
-  }
-  maxim_heart_rate_and_oxygen_saturation(irSmooth, bufferLength, redSmooth, &spo2, &validSPO2, &heartRate, &validHeartRate);
+// Two lines in the middle of the screen, for the "nothing to show" states
+void drawMessage(const __FlashStringHelper *big, const __FlashStringHelper *small) {
+  display.setTextSize(2);
+  display.setCursor(0, 20);
+  display.print(big);
+  display.setTextSize(1);
+  display.setCursor(0, 44);
+  display.print(small);
 }
 
-// Median of last 5 valid readings; drops the algorithm's occasional spikes
-#define HIST_N 5
-int32_t hrHist[HIST_N], spHist[HIST_N];
-byte hrCount = 0, spCount = 0, hrIdx = 0, spIdx = 0;
-
-int32_t pushMedian(int32_t *hist, byte &count, byte &idx, int32_t v) {
-  hist[idx] = v;
-  idx = (idx + 1) % HIST_N;
-  if (count < HIST_N) count++;
-  int32_t s[HIST_N];
-  memcpy(s, hist, count * sizeof(int32_t));
-  for (byte i = 1; i < count; i++)  // insertion sort, 5 items
-    for (byte j = i; j > 0 && s[j - 1] > s[j]; j--) { int32_t t = s[j]; s[j] = s[j - 1]; s[j - 1] = t; }
-  return s[count / 2];
+// Home: the next dose, when, and what it contains
+void drawHomeScreen() {
+  drawHeader(F("PillPal"));
+  time_t at;
+  int slot = clockSet ? nextSlot(at) : -1;
+  if (schedule.as<JsonArray>().size() == 0) drawMessage(F("No doses"), F("Set them in the app"));
+  else if (!clockSet) drawMessage(F("Open app"), F("to set the clock"));
+  else if (slot < 0) drawMessage(F("All off"), F("No doses turned on"));
+  else {
+    JsonObject s = schedule[slot].as<JsonObject>();
+    display.setCursor(0, 14);
+    display.print(snoozeUntil ? F("Snoozed, again at ") : F("Next dose"));
+    if (snoozeUntil) display.print(hhmm(snoozeUntil));
+    display.setTextSize(2);
+    display.setCursor(0, 24);
+    display.print(String(s["time"] | "").substring(0, 10));  // dose name, if it fits
+    display.setTextSize(1);
+    display.setCursor(0, 43);
+    display.print(s["at"] | "");
+    display.print(' ');
+    if (at / 86400 != time(nullptr) / 86400) {  // not today: say which day
+      struct tm tm;
+      gmtime_r(&at, &tm);
+      display.print(WEEKDAYS[tm.tm_wday]);
+      display.print(' ');
+    }
+    display.print(countdown(at));
+    display.setCursor(0, 55);
+    display.print(pillsText(s));  // shortcut: cut at 21 chars; scroll it if doses get more than ~4 compartments
+  }
+  display.display();
 }
 
-// getFIFORed/IR read the sample available() just found; getRed/IR would block for a newer one and skip samples (HR read ~2x high)
-// One-time initial fill of the 100-sample buffer
-void primeBuffers() {
-  for (byte i = 0; i < bufferLength; i++) {
-    while (!particleSensor.available()) particleSensor.check();
-    redBuffer[i] = particleSensor.getFIFORed();
-    irBuffer[i] = particleSensor.getFIFOIR();
-    particleSensor.nextSample();
+// Take now: dose name, then one line per compartment with its pill count ("Box 3   x2").
+// The header flips to white-on-black while the compartments are dark, so the screen pulses with them.
+void drawPillScreen() {
+  JsonObject s = schedule[lastDueSlot].as<JsonObject>();
+  drawHeader(F("TAKE NOW"));
+  if (!blinkOn) display.fillRect(0, 0, SCREEN_WIDTH, 10, SSD1306_INVERSE);
+  display.setTextSize(2);
+  display.setCursor(0, 13);
+  display.print(String(s["time"] | "").substring(0, 7));
+  display.setTextSize(1);
+  display.setCursor(96, 17);
+  display.print(s["at"] | "");
+  display.drawLine(0, 30, SCREEN_WIDTH - 1, 30, SSD1306_WHITE);
+
+  int total = 0, i = 0;
+  for (JsonPair p : s) if (!metaKey(p)) total++;
+  if (total == 0) {
+    display.setCursor(0, 34);
+    display.print(F("No pills listed"));
   }
-  runAlgorithm();
-  filterHeartRate();
-  filterSpO2();
-  checkFingerPresent();
-}
-
-// One "tick": shifts buffer, pulls in 25 new samples, recomputes HR + SpO2
-void updateSensorReadings() {
-  for (byte i = 25; i < 100; i++) {
-    redBuffer[i - 25] = redBuffer[i];
-    irBuffer[i - 25] = irBuffer[i];
+  for (JsonPair p : s) {
+    if (metaKey(p)) continue;
+    if (i == 2 && total > 3) {  // 3 lines fit under the header
+      display.setCursor(0, 54);
+      display.printf("+%d more", total - 2);
+      break;
+    }
+    display.setCursor(0, 34 + 10 * i);
+    if (keyBox(p) >= 0) display.printf("Box %-3s         x%d", p.key().c_str(), p.value().as<int>());
+    else display.printf("%d. %-13.13s x%d", i + 1, p.key().c_str(), p.value().as<int>());
+    i++;
   }
-
-  for (byte i = 75; i < 100; i++) {
-    while (!particleSensor.available()) particleSensor.check();
-    digitalWrite(readLED, !digitalRead(readLED));
-    redBuffer[i] = particleSensor.getFIFORed();
-    irBuffer[i] = particleSensor.getFIFOIR();
-    particleSensor.nextSample();
-  }
-
-  runAlgorithm();
-  filterHeartRate();
-  filterSpO2();
-  checkFingerPresent();
-
-  if (!fingerPresent) hrCount = spCount = hrIdx = spIdx = 0;  // new finger = fresh history
-  if (validHeartRate) heartRate = pushMedian(hrHist, hrCount, hrIdx, heartRate);
-  if (validSPO2)      spo2      = pushMedian(spHist, spCount, spIdx, spo2);
+  display.display();
 }
 
 void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  pinMode(readLED, OUTPUT);
   setupBoxes();
 
-  // --- OLED init ---
+#if OLED_I2C || defined(WOKWI)
+  Wire.begin(SDA_PIN, SCL_PIN);
+  // display.begin() succeeds even with no screen attached, so ask the bus; modules come as 0x3C or 0x3D
+  uint8_t oledAddr = 0;
+  for (uint8_t a : {(uint8_t)OLED_ADDR, (uint8_t)0x3C, (uint8_t)0x3D}) {
+    Wire.beginTransmission(a);
+    if (Wire.endTransmission() == 0) { oledAddr = a; break; }
+  }
+  if (oledAddr) Serial.printf("OLED answered at 0x%02X\n", oledAddr);
+  else Serial.println(F("No OLED answered on SDA 21 / SCL 22. Check its 4 wires (GND, VCC to 3V3, SCL 22, SDA 21)."));
+#else
+  uint8_t oledAddr = OLED_ADDR;  // ignored in SPI mode
+#endif
   Serial.println(F("Initializing OLED..."));
-  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {  // address is ignored in SPI mode
+  if (!display.begin(SSD1306_SWITCHCAPVCC, oledAddr ? oledAddr : OLED_ADDR)) {
     Serial.println(F("SSD1306 OLED not found. Check wiring."));
     while (1) delay(10);
   }
-  display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
   display.setTextWrap(false);  // long lines get cut at the edge instead of spilling onto the next line
-  display.setTextSize(1);
-  display.setCursor(0, 0);
-  display.println(F("Initializing sensor..."));
-  display.display();
-
-  // --- MAX30105 init ---
-  Wire.begin(SDA_PIN, SCL_PIN);
-
-  Serial.println(F("Initializing MAX30105..."));
-
-  while (!particleSensor.begin(Wire, 400000)) { // 400kHz I2C
-    Serial.println(F("MAX30105 not found. Check wiring (SDA=21, SCL=22) and power."));
-    display.clearDisplay();
-    display.setCursor(0, 0);
-    display.println(F("Sensor not found!"));
-    display.println(F("Check wiring."));
-    display.display();
-    delay(1000);
-  }
-
-  Serial.println(F("MAX30105 found!"));
 
   prefs.begin("pillbox");
   scheduleJson = prefs.getString("slots", "[]");
   deserializeJson(schedule, scheduleJson);
 
   // --- BLE init ---
-#ifndef WOKWI  // Wokwi does not simulate Bluetooth; bleChar/scheduleChar stay null
+#ifndef WOKWI  // Wokwi does not simulate Bluetooth; scheduleChar stays null
   BLEDevice::init(BLE_NAME);
   BLEServer *server = BLEDevice::createServer();
   server->setCallbacks(new ServerCallbacks());
   BLEService *service = server->createService(SERVICE_UUID);
-  bleChar = service->createCharacteristic(CHARACTERISTIC_UUID,
-              BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY | BLECharacteristic::PROPERTY_WRITE);
-  bleChar->setCallbacks(new CharCallbacks());
-  bleChar->addDescriptor(new BLE2902());
-
   scheduleChar = service->createCharacteristic(SCHEDULE_UUID,
                    BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE);
   scheduleChar->setCallbacks(new ScheduleCallbacks());
@@ -428,70 +517,12 @@ void setup() {
   Serial.println(F("BLE advertising as \"" BLE_NAME "\""));
 #endif
 
-  display.clearDisplay();
-  display.setCursor(0, 0);
-  display.println(F("Place finger on"));
-  display.println(F("sensor..."));
-  display.println();
-  display.println(F("BLE: " BLE_NAME));
-  display.display();
-
-  byte ledBrightness = 50;
-  byte sampleAverage = 4;
-  byte ledMode = 2;
-  byte sampleRate = 100;
-  int pulseWidth = 411;
-  int adcRange = 4096;
-  particleSensor.setup(ledBrightness, sampleAverage, ledMode, sampleRate, pulseWidth, adcRange);
-
-  primeBuffers();
-
-  Serial.println(F("Starting HR + SpO2 readings..."));
+  Serial.println(F("PillPal ready"));
 }
 
-// While the due slot's box is lit: "take now" screen for 3 loops (~3 s), then vitals for 3, and so on
-bool showPillScreen() {
-  bool lit = lastDueSlot >= 0 && lastDueSlot < MAX_BOXES && boxLit[lastDueSlot];
-  return lit && (pageTick++ / 3) % 2 == 0;
-}
-
-// Slot number as labelled on the box (slot 0 = "Slot 1"), then one numbered line per pill with its count
-void drawPillScreen() {
-  JsonObject s = schedule[lastDueSlot].as<JsonObject>();
-  display.clearDisplay();
-  display.setTextSize(1);
-  display.setCursor(0, 0);
-  display.print(F("TAKE NOW   "));
-  display.print(s["at"] | "");
-  display.setTextSize(2);
-  display.setCursor(0, 10);
-  display.printf("Slot %d", lastDueSlot + 1);
-  display.setTextSize(1);
-  display.setCursor(84, 14);
-  display.print(String(s["time"] | "").substring(0, 7));  // slot name, if it fits
-  display.drawLine(0, 27, SCREEN_WIDTH - 1, 27, SSD1306_WHITE);
-
-  int total = 0, i = 0;
-  for (JsonPair p : s) if (p.key() != "time" && p.key() != "at") total++;
-  if (total == 0) {
-    display.setCursor(0, 30);
-    display.print(F("No pills listed"));
-  }
-  for (JsonPair p : s) {
-    if (p.key() == "time" || p.key() == "at") continue;
-    if (i == 3 && total > 4) {  // 4 lines fit under the header
-      display.setCursor(0, 54);
-      display.printf("+%d more", total - 3);
-      break;
-    }
-    display.setCursor(0, 30 + 8 * i);
-    display.printf("%d. %-13.13s x%d", ++i, p.key().c_str(), p.value().as<int>());
-  }
-  display.display();
-}
+unsigned long lastDraw = 0;
 
 void loop() {
-  updateSensorReadings();
   // Serial takes the same JSON as the app, one line at a time, for testing without the phone
   if (Serial.available()) {
     pendingSchedule[Serial.readBytesUntil('\n', pendingSchedule, sizeof(pendingSchedule) - 1)] = 0;
@@ -500,91 +531,10 @@ void loop() {
   if (schedulePending) applySchedule();
   updateBoxes();
 
-  Serial.print(F("finger="));
-  Serial.print(fingerPresent);
-
-  // Signal level check: aim ~80k-200k with finger; near 262143 = saturated (lower ledBrightness or adcRange=16384), <50k = too weak (raise ledBrightness)
-  Serial.print(F(" IR="));
-  Serial.print(irBuffer[99]);
-  Serial.print(F(" RED="));
-  Serial.print(redBuffer[99]);
-
-  Serial.print(F(" HR="));
-  if (validHeartRate) {
-    Serial.print(heartRate);
-    Serial.print(F(" bpm"));
-  } else {
-    Serial.print(F("--"));
+  if (millis() - lastDraw >= 500) {  // the clock and countdown only change once a minute; 2 redraws/s keeps the blink in step
+    lastDraw = millis();
+    if (anyLit() && lastDueSlot >= 0) drawPillScreen();
+    else drawHomeScreen();
   }
-
-  Serial.print(F(" SpO2="));
-  if (validSPO2) {
-    Serial.print(spo2);
-    Serial.println(F("%"));
-  } else {
-    Serial.println(F("--"));
-  }
-
-  // --- Send to phone over BLE ---
-  char msg[32];
-  if (!fingerPresent) {
-    snprintf(msg, sizeof(msg), "No finger");
-  } else {
-    char hr[8] = "--", sp[8] = "--";
-    if (validHeartRate) snprintf(hr, sizeof(hr), "%ld", (long)heartRate);
-    if (validSPO2) snprintf(sp, sizeof(sp), "%ld", (long)spo2);
-    snprintf(msg, sizeof(msg), "HR=%s bpm SpO2=%s%%", hr, sp);
-  }
-  if (bleChar) {
-    bleChar->setValue((uint8_t *)msg, strlen(msg));
-    bleChar->notify();
-  }
-
-  // --- Update OLED ---
-  if (showPillScreen()) {
-    drawPillScreen();
-    return;
-  }
-  display.clearDisplay();
-  display.setTextSize(1);
-  display.setCursor(0, 0);
-  display.println(scheduleLine());
-  display.drawLine(0, 10, SCREEN_WIDTH - 1, 10, SSD1306_WHITE);
-
-  if (!fingerPresent) {
-    display.setTextSize(2);
-    display.setCursor(0, 20);
-    display.println(F("No finger"));
-    display.println(F("founded"));
-  } else {
-    display.setTextSize(1);
-    display.setCursor(0, 18);
-    display.print(F("HR: "));
-    display.setTextSize(2);
-    display.setCursor(30, 16);
-    if (validHeartRate) {
-      display.print(heartRate);
-      display.println(F(" bpm"));
-    } else {
-      display.println(F("--"));
-    }
-
-    display.setTextSize(1);
-    display.setCursor(0, 42);
-    display.print(F("SpO2:"));
-    display.setTextSize(2);
-    display.setCursor(40, 40);
-    if (validSPO2) {
-      display.print(spo2);
-      display.println(F("%"));
-    } else {
-      display.println(F("--"));
-    }
-  }
-
-  // Bottom line: last message from phone
-  display.setTextSize(1);
-  display.setCursor(0, 56);
-  display.print(phoneMsg);
-  display.display();
+  delay(20);
 }

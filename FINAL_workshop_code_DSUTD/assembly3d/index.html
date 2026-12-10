@@ -1,0 +1,587 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PillPal Assembly in 3D</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<style>
+/* VOICE work: an assembly manual for a student hardware build
+   IDEA a printed assembly instruction sheet: one huge step numeral, one drawing per step
+   PICTURE the real printed parts (exported from the .scad files) and modelled electronics, moving into place in 3D
+   COLOUR white sheet, black ink, signal red for step numerals and live parts, one grey; night #0e0e0e
+   TYPE Archivo width 112 weight 800 for numerals and titles + Archivo text
+   LAYOUT laptop: 3D stage fills the left, 400px step sheet on the right; phone: stage on top, sheet below */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1f1);--mute:light-dark(#666,#9a9a9a);--line:light-dark(#111,#f1f1f1);--soft:light-dark(#e6e6e6,#2a2a2a);--red:#e4002b;--stage:light-dark(#d5d3ce,#1b1b1c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow:hidden}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 400px;height:100%}
+.stage{position:relative;background:var(--stage);overflow:hidden;touch-action:none;transition:background-color 1.2s}
+.stage.night{background:#2a2a2d}
+.stage.night .hint{color:#bbb}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+.load{position:absolute;inset:0;display:grid;place-content:center;gap:10px;text-align:center;font-weight:600}
+.bar{width:220px;height:4px;background:var(--soft)}
+.bar i{display:block;height:100%;width:0;background:var(--red)}
+.hint{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));font-size:13px;color:var(--mute);pointer-events:none}
+.sheet{display:flex;flex-direction:column;border-left:6px solid var(--line);overflow-y:auto;padding:24px max(24px,env(safe-area-inset-right,0px)) max(20px,env(safe-area-inset-bottom,0px)) 28px}
+.head{display:flex;align-items:flex-end;gap:14px;border-bottom:2px solid var(--line);padding-bottom:12px}
+.num{font-weight:800;font-stretch:112%;font-size:clamp(88px,9vw,132px);line-height:.8;letter-spacing:-.04em;color:var(--red);font-variant-numeric:tabular-nums}
+.of{font-size:14px;color:var(--mute);padding-bottom:4px}
+h1{font-weight:800;font-stretch:112%;font-size:30px;line-height:1.05;letter-spacing:-.02em;margin:18px 0 10px}
+.desc{margin:0 0 14px}
+.list{list-style:none;margin:0 0 14px;padding:0;border-top:1px solid var(--soft)}
+.list li{display:flex;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--soft);font-size:15px}
+.list b{font-weight:600;flex:none;max-width:48%}
+.sw{flex:none;width:22px;height:6px;border-radius:3px;align-self:center;outline:1px solid color-mix(in srgb,var(--ink) 25%,transparent)}
+.pick{margin:4px 0 16px}
+.pick p{margin:0 0 8px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.grid button{height:34px;border:1px solid var(--soft);background:var(--bg);color:var(--ink);font:600 14px Archivo,sans-serif;cursor:pointer;padding:0}
+.grid button:hover{border-color:var(--ink)}
+.grid button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.grid-note{font-size:13px;color:var(--mute);margin-top:6px}
+.out{font-size:15px;margin-top:10px;padding:10px 12px;border-left:4px solid var(--red);background:color-mix(in srgb,var(--red) 7%,var(--bg))}
+.foot{margin-top:auto;padding-top:14px}
+.dots{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;margin-bottom:12px}
+.dots button{height:8px;border:0;background:var(--soft);cursor:pointer;padding:0}
+.dots button[aria-current=step]{background:var(--red)}
+.nav{display:flex;gap:8px}
+.nav button{flex:1;min-height:46px;font:700 16px Archivo,sans-serif;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+.nav button.go{background:var(--ink);color:var(--bg)}
+.nav button:disabled{opacity:.35;cursor:default}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media(max-width:820px){
+  body{overflow:auto}
+  .app{grid-template-columns:1fr;grid-template-rows:56svh auto;height:auto;min-height:100%}
+  .sheet{border-left:0;border-top:6px solid var(--line);overflow:visible;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .num{font-size:88px}
+  h1{font-size:26px}
+}
+</style>
+
+<div class="app">
+  <div class="stage" id="stage">
+    <canvas id="c" aria-label="3D model of the PillPal assembly"></canvas>
+    <div class="load" id="load"><span id="loadTxt">Loading the printed parts…</span><div class="bar"><i id="loadBar"></i></div></div>
+    <div class="hint">Drag to turn, scroll or pinch to zoom, right-drag to pan</div>
+  </div>
+  <aside class="sheet">
+    <div class="head"><div class="num" id="num">1</div><div class="of" id="of">of 9</div></div>
+    <h1 id="title">Print the parts</h1>
+    <p class="desc" id="desc"></p>
+    <ul class="list" id="list"></ul>
+    <div class="pick" id="pick" hidden>
+      <p>Light a compartment</p>
+      <div class="grid" id="grid"></div>
+      <div class="grid-note">Laid out as seen from above: enclosure on the left, front row at the bottom. You can also click a lid.</div>
+      <div class="out" id="out"></div>
+    </div>
+    <div class="foot">
+      <div class="dots" id="dots"></div>
+      <div class="nav"><button id="prev">Previous</button><button id="next" class="go">Next step</button></div>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+
+// ---- Sizes mirrored from enclosure/pillbox.scad and enclosure/pill_enclosure.scad (mm, OpenSCAD axes: z up) ----
+const P = { pitch: 1000 / 60, p: 2000 / 60, ci: 20, floor: 4, dv: 2, za: 21.1, rw: 9.5, land: 6.6, rows: 7, cols: 4 };
+P.X = P.land + P.rows * (P.ci + P.rw);
+const x0 = k => P.land + k * (P.ci + P.rw), ax = k => x0(k) + P.ci, cx = k => x0(k) + P.ci / 2;
+const PB = [132, 42.5 - 2 * P.p, -2];          // pill box origin once strapped to the enclosure's right wall
+const boxPixel = b => { const r = Math.floor(b / 4), c = b % 4; return r * 7 + (r % 2 ? 3 - c : c) * 2; };   // same as the firmware
+
+const WIRE_LEGEND = [
+  ['#d42a2a', '5 V', 'DC jack → perfboard → ESP32 VIN and strip'],
+  ['#1c1c1c', 'GND', 'every part shares one ground'],
+  ['#e9b600', 'GPIO 18, 23, 4, 2, 5', 'OLED (yellow, blue, white, orange, purple)'],
+  ['#8a4b1f', 'GPIO 26', 'status LED'],
+  ['#1e9c4c', 'GPIO 27', '330 Ω on the perfboard → strip DIN'],
+];
+const STEPS = [
+  { t: 'Print the parts', d: 'Three plates on the FabLab Bambu printers with “0.20mm Standard”, 15% infill. The pill box and its 28 lids are white PLA so the LEDs shine through the 0.8 mm floor. The enclosure shown here is black.',
+    l: [['pillbox.stl', 'the box, open side up'], ['pillbox_lids.stl', 'all 28 lids, face down'], ['base.stl + lid.stl', 'the enclosure']],
+    cam: [[70, -400, 330], [205, 42, 15]] },
+  { t: 'Stick the LED strip underneath', d: 'Turn the box over. Cut the 60 LEDs/m strip into 7 pieces of 7 LEDs and press each piece into its channel, LEDs facing the floor. LEDs 1, 3, 5 and 7 of each piece sit under a compartment. Join the pieces in a snake with 3 short wires through the end channels. Test the strip before you peel the backing.',
+    l: [['7 × 7 LEDs', 'WS2812B, cut on the copper pads'], ['18 short wires', '5 V, GND, data between rows'], ['Row 1 input', 'leaves at the front-left corner']],
+    cam: [[240, -150, 170], [300, 42, 70]] },
+  { t: 'Hinge the lids', d: 'Turn the box back over. Set each row’s 4 lids in place so their knuckles drop between the fixed ones. Push a 140 mm piece of 1.75 mm filament through the row from the front, then trim it flush.',
+    l: [['28 lids', 'numbered on top, 1 is front-left'], ['7 hinge pins', '1.75 mm PLA filament, 140 mm each']],
+    cam: [[450, -260, 210], [300, 42, 20]] },
+  { t: 'Fit the base electronics', d: 'Plug the jumper wires onto the ESP32 pins first, then drop it into its cradle with the USB port at the left-wall hole. Screw the perfboard onto its 4 standoffs and fit the DC jack through the back wall.',
+    l: [['ESP32 DevKit', 'in the cradle, USB to the left'], ['Perfboard', '330 Ω, 1000 µF, screw terminal'], ['DC jack', 'back wall, nut on the outside']],
+    cam: [[-50, -170, 200], [66, 42, 12]] },
+  { t: 'Fit the lid parts', d: 'Push the OLED into its rib frame under the window and the 5 mm status LED through its hole. A dab of hot glue holds each one.',
+    l: [['OLED', 'glass up, under the window'], ['5 mm LED', 'through the lid, legs inside']],
+    cam: [[-90, -190, 60], [66, 42, 128]] },
+  { t: 'Wire it up', d: 'Follow the GPIO numbers, not the picture: pin positions on the model are approximate. Keep the jumpers low so the lid closes over them.',
+    l: WIRE_LEGEND.map(w => [w[1], w[2], w[0]]),
+    cam: [[-150, -240, 220], [70, 42, 60]] },
+  { t: 'Close the lid', d: 'Tuck the wires in, lower the lid so its lip sits inside the walls, and drive the 4 M3 screws into the corner posts.',
+    l: [['4 × M3 screws', 'self-tapping, or M3 × 10 pan head']],
+    cam: [[-110, -220, 210], [66, 42, 22]] },
+  { t: 'Strap the pill box on', d: 'Push the pill box against the enclosure’s right wall. Thread a 12 mm velcro strap through the front loop, round the pill box below its lids and through the back loop. Run the strip cable from the side hole to the pill box’s front-left corner.',
+    l: [['Velcro strap', '12 mm wide, about 70 cm'], ['Strip cable', '5 V, GND, data to row 1']],
+    cam: [[40, -390, 300], [180, 42, 8]] },
+  { t: 'Power on and test', d: 'Plug in the 5 V supply. When a dose is due, its compartments light from below, the status LED flashes and the screen says what to take, until you tap “Pills taken” in the app. Between doses the screen shows the next one and a countdown.',
+    l: [], cam: [[30, -250, 260], [140, 15, 5]] },
+];
+
+// ---- Renderer, scene, camera ----
+const stage = $('stage'), canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.9;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+if (THREE.RoomEnvironment) scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(30, 1, 5, 6000);
+const controls = new THREE.OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+const root = new THREE.Group();            // OpenSCAD space: z up
+root.rotation.x = -Math.PI / 2;
+scene.add(root);
+const W = (x, y, z) => new THREE.Vector3(x, z, -y);   // OpenSCAD point → three.js world point
+
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8a857c, 0.25);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+sun.position.copy(W(-260, -330, 420));
+sun.target.position.copy(W(175, 42, 0));
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -330, right: 330, top: 330, bottom: -330, near: 10, far: 1600 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.25;
+scene.add(sun, sun.target);
+const rim = new THREE.DirectionalLight(0xdfe8ff, 0.45);
+rim.position.copy(W(420, 300, 260));
+scene.add(rim);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.ShadowMaterial({ opacity: 0.28 }));
+ground.position.z = -2.05;
+ground.receiveShadow = true;
+root.add(ground);
+
+// ---- Materials ----
+const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0, ...o });
+const M = {
+  pla: new THREE.MeshPhysicalMaterial({ color: 0xebe7de, roughness: 0.6, clearcoat: 0.08, clearcoatRoughness: 0.6 }),
+  black: new THREE.MeshPhysicalMaterial({ color: 0x2a2b2f, roughness: 0.5, clearcoat: 0.12, clearcoatRoughness: 0.5 }),
+  fil: std(0xfbfaf6, { roughness: 0.32 }),
+  pcb: std(0x15171a, { roughness: 0.42 }), blue: std(0x1d55a8, { roughness: 0.38 }), purple: std(0x55287e, { roughness: 0.38 }),
+  steel: std(0xd4d7dc, { metalness: 1, roughness: 0.24 }), gold: std(0xdaa543, { metalness: 1, roughness: 0.3 }),
+  plastic: std(0x111112, { roughness: 0.6 }), chip: std(0x1b1b1d, { roughness: 0.35 }), glass: std(0x07080a, { roughness: 0.06, metalness: 0.3 }),
+  flex: std(0x1a1a1c, { roughness: 0.45 }), ledBody: std(0xfdfdfb, { roughness: 0.28 }), cap: std(0x8a6a3a, { roughness: 0.5 }),
+  velcro: std(0x18181a, { roughness: 0.95 }), elco: std(0x223b8c, { roughness: 0.32 }), term: std(0x2c73c8, { roughness: 0.4 }),
+  res: std(0xd8c49a, { roughness: 0.5 }),
+};
+
+// ---- Builders (positions are min corners, like OpenSCAD cube()) ----
+const shade = m => { m.castShadow = m.receiveShadow = true; return m; };
+const grp = (par, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); par.add(g); return g; };
+function bx(par, mat, x, y, z, sx, sy, sz) {
+  const m = shade(new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat));
+  m.position.set(x + sx / 2, y + sy / 2, z + sz / 2); par.add(m); return m;
+}
+function cy(par, mat, r, h, c, axis = 'z', seg = 28) {   // c = start of the axis
+  const g = new THREE.CylinderGeometry(r, r, h, seg);
+  if (axis === 'z') g.rotateX(Math.PI / 2); else if (axis === 'x') g.rotateZ(-Math.PI / 2);
+  const m = shade(new THREE.Mesh(g, mat)), p = c.slice();
+  p['xyz'.indexOf(axis)] += h / 2; m.position.set(...p); par.add(m); return m;
+}
+const tmp = new THREE.Vector3();
+const at = (obj, x, y, z) => root.worldToLocal(obj.localToWorld(new THREE.Vector3(x, y, z)));   // object point → root space
+
+// ---- Step animation: every moving object has a state function of the step ----
+const anims = [];
+const norm = s => ({ o: s.o || [0, 0, 0], r: s.r || [0, 0, 0], v: s.v !== false, d: s.d || 0 });
+function A(obj, fn, rot = false) {
+  const u = obj.userData;
+  Object.assign(u, { b: obj.position.clone(), br: obj.rotation.clone(), fn, rot });
+  u.cur = norm(fn(0)); u.to = u.cur; apply(obj, u.cur); obj.visible = u.cur.v; anims.push(obj); return obj;
+}
+function apply(obj, s) {
+  const u = obj.userData;
+  obj.position.set(u.b.x + s.o[0], u.b.y + s.o[1], u.b.z + s.o[2]);
+  if (u.rot) obj.rotation.set(u.br.x + s.r[0], u.br.y + s.r[1], u.br.z + s.r[2]);
+}
+const lerpA = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+
+// ---- Scene content (built after the STL parts load) ----
+const enc = grp(root), pbPivot = grp(root), lidMeshes = [], hinges = [], lensMats = [], glows = [], housings = [], WIRES = [];
+let pbInner, lidG, screenTex, drawOled, ledMat, bulb;
+
+function build(geo) {
+  const mesh = (name, mat, par) => { const m = shade(new THREE.Mesh(geo[name], mat)); par.add(m); return m; };
+
+  // Enclosure base, lid and its parts
+  mesh('enc_base', M.black, enc);
+  lidG = grp(enc, 0, 0, 40);
+  mesh('enc_lid', M.black, lidG);
+  A(lidG, s => s === 0 ? { o: [0, 0, 60] } : s < 4 ? { o: [0, -135, -36] } : s < 6 ? { o: [0, 0, 92] } : {});
+
+  // ESP32 DevKit in its cradle (USB to the left wall)
+  const esp = grp(enc, 0, 48.5, 18);
+  bx(esp, M.pcb, 0, 0, 0, 51.5, 28.5, 1.6);
+  bx(esp, M.pcb, 26, 5.25, 1.6, 25.5, 18, 0.8);
+  bx(esp, M.steel, 27, 6.5, 2.4, 17.5, 15.5, 2.4);
+  bx(esp, M.gold, 46, 7, 2.41, 0.5, 14, 0.03);
+  bx(esp, M.steel, -0.6, 11.25, 1.6, 6, 7.5, 2.8);
+  bx(esp, M.chip, 13, 11.5, 1.6, 5, 5, 1);
+  bx(esp, M.chip, 9, 2.5, 1.6, 6.5, 3.5, 1.6);
+  for (const y of [2, 23.5]) { bx(esp, M.steel, 3, y, 1.6, 4, 3, 1.3); cy(esp, M.plastic, 0.9, 0.6, [5, y + 1.5, 2.9]); }
+  for (const y of [1, 25]) bx(esp, M.plastic, 6.7, y, -2.5, 38.1, 2.5, 2.5);
+  const espPin = (side, i) => [7.97 + 2.54 * i, side ? 26.25 : 2.25];
+  const pins = new THREE.InstancedMesh(new THREE.BoxGeometry(0.64, 0.64, 10.6), M.gold, 30);
+  for (let i = 0; i < 30; i++) {
+    const [x, y] = espPin(i >= 15, i % 15);
+    pins.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, y, -3.2));
+  }
+  pins.castShadow = true; esp.add(pins);
+  A(esp, s => s < 3 ? { o: [0, 0, 80], v: false } : {});
+  const espP = (side, i) => { const [x, y] = espPin(side, i); return at(esp, x, y, -10.5); };
+  const usedEsp = [[0, 0], [0, 1], [0, 2], [0, 3], [1, 0], [1, 1], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7]];
+  for (const [s, i] of usedEsp) { const [x, y] = espPin(s, i); housings.push(bx(esp, M.plastic, x - 1.25, y - 1.25, -10.5, 2.5, 2.5, 8)); }
+
+  // Perfboard on its standoffs
+  const perf = grp(enc, 56, 8, 5);
+  const pc = document.createElement('canvas'); pc.width = 700; pc.height = 500;
+  const px = pc.getContext('2d');
+  px.fillStyle = '#c9a25a'; px.fillRect(0, 0, 700, 500);
+  for (let x = 12; x < 700; x += 25.4) for (let y = 12; y < 500; y += 25.4) {
+    px.fillStyle = '#c98b4a'; px.beginPath(); px.arc(x, y, 8, 0, 7); px.fill();
+    px.fillStyle = '#3b2b18'; px.beginPath(); px.arc(x, y, 3.5, 0, 7); px.fill();
+  }
+  const ptex = new THREE.CanvasTexture(pc); ptex.encoding = THREE.sRGBEncoding; ptex.anisotropy = 8;
+  const side = std(0xb08a45, { roughness: 0.6 }), top = std(0xffffff, { map: ptex, roughness: 0.6 });
+  const board = shade(new THREE.Mesh(new THREE.BoxGeometry(70, 50, 1.6), [side, side, side, side, top, side]));
+  board.position.set(35, 25, 0.8); perf.add(board);
+  cy(perf, M.elco, 5, 13, [12, 14, 1.6]); cy(perf, M.steel, 4.7, 0.25, [12, 14, 14.6]);
+  bx(perf, std(0x9aa3b5), 6.8, 13.2, 2, 0.6, 1.6, 12.4);
+  cy(perf, M.res, 1.15, 6.4, [28.8, 26, 2.8], 'x', 16);
+  for (const [x, c] of [[30, 0xe07a1f], [31.4, 0xe07a1f], [32.8, 0x6b3b16], [34.4, 0xc9a23a]]) cy(perf, std(c), 1.2, 0.55, [x, 26, 2.8], 'x', 16);
+  cy(perf, M.steel, 0.28, 10, [27, 26, 2.8], 'x', 8);
+  for (const x of [27, 37]) cy(perf, M.steel, 0.28, 1.2, [x, 26, 1.6], 'z', 8);
+  bx(perf, M.term, 55, 4, 1.6, 10, 7.5, 10);
+  for (const x of [57.5, 62.5]) cy(perf, M.steel, 1.5, 0.4, [x, 6.5, 11.6]);
+  A(perf, s => s < 3 ? { o: [0, 0, 80], v: false, d: 0.3 } : { d: 0.3 });
+
+  // DC jack through the back wall
+  const jack = grp(enc, 100, 0, 18);
+  cy(jack, M.plastic, 5, 13, [0, 72, 0], 'y');
+  cy(jack, M.steel, 3.9, 6, [0, 85, 0], 'y');
+  cy(jack, M.steel, 6.3, 2, [0, 87.2, 0], 'y', 6);
+  cy(jack, M.plastic, 2.8, 0.2, [0, 91, 0], 'y');
+  cy(jack, M.gold, 0.9, 0.3, [0, 91.1, 0], 'y', 12);
+  for (const z of [1.5, -1.5]) bx(jack, M.steel, -1.5, 69, z - 0.2, 3, 3, 0.4);
+  A(jack, s => s < 3 ? { o: [0, 50, 0], v: false, d: 0.55 } : { d: 0.55 });
+
+  // OLED under its window
+  const oled = grp(lidG);
+  bx(oled, M.blue, 8, 8, -2.6, 27.5, 28, 1.2);
+  bx(oled, M.glass, 8.5, 13.5, -1.4, 26.5, 19, 1.4);
+  bx(oled, M.plastic, 12.86, 33.25, -5.1, 17.8, 2.5, 2.5);
+  const oledX = i => 21.75 + (i - 3) * 2.54;
+  for (let i = 0; i < 7; i++) { bx(oled, M.gold, oledX(i) - 0.32, 34.18, -11, 0.64, 0.64, 8.4); housings.push(bx(oled, M.plastic, oledX(i) - 1.25, 33.25, -13, 2.5, 2.5, 7.9)); }
+  const oc = document.createElement('canvas'); oc.width = 512; oc.height = 272;
+  const ox = oc.getContext('2d');
+  screenTex = new THREE.CanvasTexture(oc); screenTex.encoding = THREE.sRGBEncoding;
+  drawOled = (n) => {
+    ox.fillStyle = '#000'; ox.fillRect(0, 0, 512, 272);
+    if (n != null) {   // the firmware's "take now" screen
+      ox.fillStyle = '#eaf6ff'; ox.font = '600 32px Archivo, sans-serif';
+      ox.fillText('Mon 08:00', 16, 40);
+      ox.textAlign = 'right'; ox.fillText('TAKE NOW', 496, 40); ox.textAlign = 'left';
+      ox.fillRect(16, 54, 480, 3);
+      ox.font = '800 76px Archivo, sans-serif'; ox.fillText('Morning', 16, 134);
+      ox.font = '600 32px Archivo, sans-serif'; ox.textAlign = 'right'; ox.fillText('08:00', 496, 128); ox.textAlign = 'left';
+      ox.fillRect(16, 150, 480, 3);
+      ox.font = '600 38px Archivo, sans-serif'; ox.fillText('Box ' + (n + 1), 16, 206);
+      ox.textAlign = 'right'; ox.fillText('x1', 496, 206); ox.textAlign = 'left';
+    }
+    screenTex.needsUpdate = true;
+  };
+  drawOled(null);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(23.5, 12.5), new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false }));
+  screen.position.set(21.75, 24, 0.05); oled.add(screen);
+  A(oled, s => s < 4 ? { o: [0, 0, -45], v: false } : {});
+
+  // 5 mm status LED
+  const led = grp(lidG);
+  ledMat = new THREE.MeshPhysicalMaterial({ color: 0x3fcf62, roughness: 0.15, transparent: true, opacity: 0.85, emissive: 0x2bff5a, emissiveIntensity: 0 });
+  cy(led, ledMat, 2.9, 1, [20, 44, -1]);
+  cy(led, ledMat, 2.5, 5.4, [20, 44, 0]);
+  const dome = shade(new THREE.Mesh(new THREE.SphereGeometry(2.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), ledMat));
+  dome.position.set(20, 44, 5.4); led.add(dome);
+  for (const x of [18.73, 21.27]) cy(led, M.steel, 0.25, 11, [x, 44, -12], 'z', 8);
+  A(led, s => s < 4 ? { o: [0, 0, -45], v: false, d: 0.4 } : { d: 0.4 });
+
+  // 4 M3 screws into the corner posts
+  [[2.5, 2.5], [127.5, 2.5], [2.5, 82.5], [127.5, 82.5]].forEach(([x, y], i) => {
+    const sc = grp(lidG, x, y, 2);
+    cy(sc, M.steel, 2.8, 2.1, [0, 0, 0]);
+    cy(sc, M.steel, 1.5, 12, [0, 0, -12], 'z', 16);
+    bx(sc, M.plastic, -1.6, -0.35, 1.95, 3.2, 0.7, 0.2); bx(sc, M.plastic, -0.35, -1.6, 1.95, 0.7, 3.2, 0.2);
+    A(sc, s => s < 6 ? { o: [0, 0, 28], r: [0, 0, 9], v: false } : { d: 0.55 + i * 0.1 }, true);
+  });
+
+  // ---- Pill box: pivot at its centre so it can be turned over ----
+  const c = [P.X / 2, 2 * P.p, 11];
+  pbPivot.position.set(PB[0] + c[0], PB[1] + c[1], PB[2] + c[2]);
+  pbInner = grp(pbPivot, -c[0], -c[1], -c[2]);
+  A(pbPivot, s => s === 1 ? { o: [70, 0, 50], r: [Math.PI, 0, 0] } : s < 7 ? { o: [70, 0, 0] } : {}, true);
+  mesh('box', M.pla, pbInner);
+
+  // Lids on their hinges
+  for (let k = 0; k < P.rows; k++) for (let j = 0; j < P.cols; j++) {
+    const h = grp(pbInner, ax(k), 0, P.za), n = k * 4 + j;
+    const g = geo[`lid_${k}_${j}`].clone(); g.translate(-ax(k), 0, -P.za);
+    const m = shade(new THREE.Mesh(g, M.pla)); m.userData.n = n; h.add(m);
+    lidMeshes.push(m); hinges[n] = h; h.userData.open = 0;
+    A(h, s => s === 0 ? { o: [0, 0, 42], d: k / 12 } : s === 1 ? { o: [0, 0, 140], v: false } : { d: k / 10 });
+  }
+  // Hinge pins (1.75 mm filament)
+  for (let k = 0; k < P.rows; k++) {
+    const pin = cy(pbInner, M.fil, 0.875, 139.3, [ax(k), -3, P.za], 'y', 16);
+    A(pin, s => s < 2 ? { o: [0, -190, 0], v: false } : { d: 0.45 + k * 0.07 });
+  }
+  // LED strip pieces in the channels, LEDs facing up into the floor
+  for (let k = 0; k < P.rows; k++) {
+    const g = grp(pbInner, cx(k), 0, 0), y0 = P.p / 2 - P.pitch / 2;
+    bx(g, M.flex, -5, y0, 1.2, 10, 7 * P.pitch, 0.2);
+    lensMats[k] = [];
+    for (let m = 0; m < 7; m++) {
+      const y = P.p / 2 + m * P.pitch;
+      bx(g, M.ledBody, -2.5, y - 2.5, 1.4, 5, 5, 1.6);
+      const L = std(0xfff3cf, { roughness: 0.15, emissive: 0xffffff, emissiveIntensity: 0 });
+      cy(g, L, 1.9, 0.12, [0, y, 3.0], 'z', 20); lensMats[k][m] = L;
+      bx(g, M.cap, 3.2, y - 0.4, 1.4, 1.6, 0.8, 0.5);
+    }
+    for (const y of [y0 + 0.3, y0 + 7 * P.pitch - 1.8]) for (const x of [-3.5, -0.75, 2]) bx(g, M.gold, x, y, 1.4, 1.5, 1.5, 0.05);
+    A(g, s => s === 0 ? { o: [0, 0, -70], v: false } : { d: k / 9 });
+  }
+  // Light from the lit LED through the 0.8 mm floor
+  for (let k = 0; k < P.rows; k++) for (let j = 0; j < P.cols; j++) {
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(P.ci - 1.5, P.p - P.dv - 1.5),
+      new THREE.MeshBasicMaterial({ color: 0xf2f6ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    gl.position.set(cx(k), (j + 0.5) * P.p, P.floor + 0.05); pbInner.add(gl); glows[k * 4 + j] = gl;
+  }
+  bulb = new THREE.PointLight(0xeef3ff, 0, 90, 1.5); pbInner.add(bulb);
+
+  // Velcro strap through the enclosure loops and round the pill box
+  const strap = grp(enc);
+  const seg = (a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const m = shade(new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(dx, dy) + 1.4, 1.4, 12), M.velcro));
+    m.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 7); m.rotation.z = Math.atan2(dy, dx); strap.add(m);
+  };
+  const SP = [[110, -3.5], [127, -3.5], [133, -26.9], [345.9, -26.9], [345.9, 111.9], [133, 111.9], [127, 88.5], [110, 88.5]];
+  for (let i = 0; i < SP.length - 1; i++) seg(SP[i], SP[i + 1]);
+  seg([110, -5.5], [127.5, -5.5]); seg([110, 90.5], [127.5, 90.5]);
+  A(strap, s => s < 7 ? { o: [0, 0, 70], v: false, d: 0.65 } : { d: 0.65 });
+
+  // ---- Wires ----
+  const V = a => new THREE.Vector3(...a);
+  const wire = (color, from, pts, r = 0.55) => {
+    const mesh = shade(new THREE.Mesh(new THREE.BufferGeometry(), std(color, { roughness: 0.42 })));
+    root.add(mesh); WIRES.push({ mesh, from, pts, r, prog: 1 });
+  };
+  function route(a, da, b, db, j = 0) {
+    const a2 = a.clone().addScaledVector(V(da), 6), b2 = b.clone().addScaledVector(V(db), 6);
+    const m1 = a2.clone().lerp(b2, 0.3), m2 = a2.clone().lerp(b2, 0.7), low = Math.max(4, Math.min(a2.z, b2.z) - 2);
+    m1.z = m2.z = low; m1.y += j; m2.x += j;
+    return [a, a2, m1, m2, b2, b];
+  }
+  const DN = [0, 0, -1], UP = [0, 0, 1];
+  const per = (x, y) => at(perf, x, y, 1.6);
+  const wl = (color, a, da, b, db, j) => wire(color, 5, () => route(a(), da, b(), db, j));
+  wl('#d42a2a', () => at(jack, 0, 69.5, 1.5), [0, -1, 0], () => per(57.5, 11.5).setZ(13), [0, 1, 0], 3);
+  wl('#1c1c1c', () => at(jack, 0, 69.5, -1.5), [0, -1, 0], () => per(62.5, 11.5).setZ(13), [0, 1, 0], -3);
+  wl('#d42a2a', () => per(54, 22), UP, () => espP(0, 0), DN, 2);
+  wl('#1c1c1c', () => per(50, 22), UP, () => espP(0, 1), DN, -2);
+  wl('#1e9c4c', () => per(27, 26), UP, () => espP(0, 2), DN, 0);
+  const oledW = [[1, 1, '#1c1c1c'], [1, 0, '#d42a2a'], [1, 3, '#e9b600'], [1, 4, '#2563eb'], [1, 5, '#eeeeee'], [1, 6, '#f07c1a'], [1, 7, '#7c3aed']];
+  oledW.forEach(([s, i, col], n) => wl(col, () => espP(s, i), DN, () => at(oled, oledX(n), 34.5, -13), DN, (n - 3) * 1.5));
+  wl('#8a4b1f', () => espP(0, 3), DN, () => at(led, 18.73, 44, -12), DN, 1);
+  wl('#1c1c1c', () => espP(1, 1), DN, () => at(led, 21.27, 44, -12), DN, -1);
+  // Strip cable: perfboard → right-wall hole → over the seam → into the pill box's front-left wire channel
+  [['#d42a2a', [54, 30]], ['#1c1c1c', [50, 30]], ['#1e9c4c', [37, 26]]].forEach(([col, p], n) => {
+    const o = (n - 1) * 1.4;
+    wire(col, 7, () => [per(...p), per(...p).setZ(13), V([118, 55 + o, 21]), V([128, 70 + o, 25]), V([134, 70 + o, 25.5]),
+      V([137, 40 + o, 26.5]), V([136, -14 + o, 25]), V([129, -23, 12 + o]), V([126, -21.5 + o, 1]), at(pbInner, -5, 3 + o, 1), at(pbInner, 0.5, 3 + o, 1.6)]);
+  });
+  // Snake jumpers between the strip pieces, and row 1's input lead
+  for (let k = 0; k < 6; k++) {
+    const back = k % 2 === 0, yEnd = back ? 124 : 9.3, ych = back ? 4 * P.p - 3 : 3;
+    ['#d42a2a', '#1c1c1c', '#1e9c4c'].forEach((col, n) => {
+      const dx = (n - 1) * 2.75, o = (n - 1) * 1.6;
+      wire(col, 1, () => [at(pbInner, cx(k) + dx, yEnd, 1.5), at(pbInner, cx(k) + dx, ych + o, 1.6), at(pbInner, cx(k + 1) + dx, ych + o, 1.6), at(pbInner, cx(k + 1) + dx, yEnd, 1.5)], 0.45);
+    });
+  }
+  ['#d42a2a', '#1c1c1c', '#1e9c4c'].forEach((col, n) => {
+    const dx = (n - 1) * 2.75, o = 1.5 + n * 1.5;
+    wire(col, 1, () => [at(pbInner, cx(0) + dx, 9.3, 1.5), at(pbInner, cx(0) + dx, o, 1.6), at(pbInner, 4, o, 1.6), at(pbInner, 0.5, o, 1.6)], 0.45);
+  });
+}
+
+function rebuildWires() {
+  scene.updateMatrixWorld(true);
+  for (const w of WIRES) {
+    if (!w.mesh.visible) continue;
+    const pts = w.pts(), g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), pts.length * 10, w.r, 6, false);
+    g.setDrawRange(0, Math.floor(g.index.count * w.prog / 6) * 6);
+    w.mesh.geometry.dispose(); w.mesh.geometry = g;
+  }
+}
+
+// ---- Step changes ----
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const DUR = reduce ? 1 : 1800;
+let seen = new Set(), dim = 1, step = 0, t0 = 0, animating = false, camFrom = null, camTo = null, sel = 0;
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+const clamp = t => Math.max(0, Math.min(1, t));
+function camFor(s) {
+  const [p, t] = STEPS[s].cam, k = Math.max(1.3, 1.8 / camera.aspect), tv = W(...t);
+  return { p: W(...p).sub(tv).multiplyScalar(k).add(tv), t: tv };
+}
+function go(s) {
+  const prev = step; step = s;
+  for (const o of anims) { const u = o.userData; u.from = u.cur; u.to = norm(u.fn(s)); if (u.to.v) o.visible = true; }
+  for (const w of WIRES) { const on = s >= w.from; if (on && (prev < w.from || !w.mesh.visible)) w.prog = 0; w.mesh.visible = on; }
+  for (const h of housings) h.visible = s >= 5;
+  camFrom = { p: camera.position.clone(), t: controls.target.clone() }; camTo = camFor(s);
+  t0 = performance.now(); animating = true;
+  renderSheet();
+}
+
+// ---- Step sheet ----
+const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+$('dots').innerHTML = STEPS.map((x, i) => `<button aria-label="Step ${i + 1}: ${esc(x.t)}"></button>`).join('');
+[...$('dots').children].forEach((b, i) => b.onclick = () => go(i));
+$('grid').innerHTML = [3, 2, 1, 0].map(j => [0, 1, 2, 3, 4, 5, 6].map(k => `<button data-n="${k * 4 + j}">${k * 4 + j + 1}</button>`).join('')).join('');
+$('grid').onclick = e => { const b = e.target.closest('button'); if (b) light(+b.dataset.n); };
+function renderSheet() {
+  const S = STEPS[step];
+  $('num').textContent = step + 1; $('of').textContent = `of ${STEPS.length}`;
+  $('title').textContent = S.t; $('desc').textContent = S.d;
+  $('list').innerHTML = S.l.map(([a, b, col]) => `<li>${col ? `<span class="sw" style="background:${col}"></span>` : ''}<b>${esc(a)}</b><span>${esc(b)}</span></li>`).join('');
+  $('list').hidden = !S.l.length;
+  $('pick').hidden = step !== 8;
+  stage.classList.toggle('night', step === 8);
+  [...$('dots').children].forEach((b, i) => i === step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'));
+  $('prev').disabled = step === 0;
+  $('next').textContent = step === STEPS.length - 1 ? 'Start again' : 'Next step';
+  if (drawOled) light(sel);
+}
+function light(n) {
+  sel = n;
+  const on = step === 8, k = Math.floor(n / 4), j = n % 4, led = boxPixel(n);
+  lensMats.forEach((row, kk) => row.forEach((L, m) => L.emissiveIntensity = on && kk === k && m === 2 * j ? 3 : 0));
+  glows.forEach((g, i) => g.userData.target = on && i === n ? 0.9 : 0);
+  hinges.forEach((h, i) => h.userData.target = on && i === n ? 1.75 : 0);
+  bulb.position.set(cx(k), (j + 0.5) * P.p, 9); bulb.userData.target = on ? 2.5 : 0;
+  ledMat.emissiveIntensity = on ? 1.4 : 0;
+  drawOled(on ? n : null);
+  [...$('grid').children].forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === n));
+  $('out').innerHTML = `Compartment <b>${n + 1}</b> is lit by <b>strip LED ${led + 1}</b>: piece ${k + 1}, its LED ${(k % 2 ? 6 - 2 * j : 2 * j) + 1}${k % 2 ? ' (this piece runs back to front)' : ''}.`;
+}
+$('prev').onclick = () => step > 0 && go(step - 1);
+$('next').onclick = () => go((step + 1) % STEPS.length);
+addEventListener('keydown', e => { if (e.key === 'ArrowRight') $('next').click(); if (e.key === 'ArrowLeft') $('prev').click(); });
+
+// Click a lid in the last step to light it
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null;
+canvas.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
+canvas.addEventListener('pointerup', e => {
+  if (step !== 8 || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+  const r = canvas.getBoundingClientRect();
+  ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(lidMeshes)[0];
+  if (hit) light(hit.object.userData.n);
+});
+
+// ---- Loop ----
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+function frame(now) {
+  if (animating) {
+    const T = clamp((now - t0) / DUR);
+    for (const o of anims) {
+      const u = o.userData, L = ease(clamp((T - u.to.d * 0.4) / 0.6));
+      u.cur = { o: lerpA(u.from.o, u.to.o, L), r: lerpA(u.from.r, u.to.r, L), v: u.to.v, d: u.to.d };
+      apply(o, u.cur);
+    }
+    for (const w of WIRES) if (w.mesh.visible) w.prog = clamp((T - 0.35) / 0.6);
+    const L = ease(T);
+    camera.position.lerpVectors(camFrom.p, camTo.p, L); controls.target.lerpVectors(camFrom.t, camTo.t, L);
+    if (T >= 1) { animating = false; for (const o of anims) o.visible = o.userData.to.v; }
+    rebuildWires();
+  }
+  let moving = false;
+  hinges.forEach(h => { const d = (h.userData.target || 0) - h.rotation.y; if (Math.abs(d) > 1e-3) { h.rotation.y += d * 0.08; moving = true; } });
+  glows.forEach(g => g.material.opacity += ((g.userData.target || 0) - g.material.opacity) * 0.08);
+  if (bulb) bulb.intensity += ((bulb.userData.target || 0) - bulb.intensity) * 0.08;
+  dim += ((step === 8 ? 0.3 : 1) - dim) * 0.06;   // room lights down in the last step so the glow shows
+  sun.intensity = 1.7 * dim; rim.intensity = 0.45 * dim; hemi.intensity = 0.25 * dim; renderer.toneMappingExposure = 0.75 + 0.15 * dim;
+  seen.forEach(m => { if ('envMapIntensity' in m) m.envMapIntensity = 0.45 * dim; });
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+// ---- Load the printed parts: parts.json = { name: base64 binary STL }, made by export_parts.sh ----
+(async () => {
+  try {
+    const res = await fetch('parts.json');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const total = +res.headers.get('Content-Length') || 0, rd = res.body.getReader(), chunks = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break;
+      chunks.push(value); got += value.length;
+      $('loadTxt').textContent = `Loading the printed parts… ${(got / 1e6).toFixed(1)} MB${total ? ` of ${(total / 1e6).toFixed(1)} MB` : ''}`;
+      $('loadBar').style.width = (total ? got / total * 100 : Math.min(95, got / 3e4)) + '%';
+    }
+    const all = await new Response(new Blob(chunks)).json(), loader = new THREE.STLLoader(), geo = {};
+    for (const [name, b64] of Object.entries(all)) {
+      const bin = atob(b64), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      geo[name] = loader.parse(u.buffer);
+    }
+    build(geo);
+    seen = new Set();   // r128 reads hex colours as linear: convert once so they look as written
+    scene.traverse(o => [].concat(o.material || []).forEach(m => {
+      if (seen.has(m)) return; seen.add(m);
+      if (m.color && !m.isShadowMaterial) m.color.convertSRGBToLinear();
+      if (m.emissive) m.emissive.convertSRGBToLinear();
+      if ('envMapIntensity' in m) m.envMapIntensity = 0.45;
+    }));
+    $('load').hidden = true;
+    resize();
+    const c0 = camFor(0); camera.position.copy(c0.p); controls.target.copy(c0.t);
+    go(0); t0 -= DUR;
+    requestAnimationFrame(frame);
+  } catch (err) {
+    $('loadTxt').textContent = 'Could not load the 3D parts (' + err.message + '). Reload the page to try again.';
+  }
+})();
+}
+</script>

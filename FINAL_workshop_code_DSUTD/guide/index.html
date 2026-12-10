@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PillPal Dock Assembly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<style>
+/* VOICE everyday workshop: clear, calm, exact
+   IDEA a flat-pack build sheet: the parts drawn, then numbered steps you tick off at the bench
+   PICTURE the assembled and exploded renders, and a drawn map of the LED strip snake under the box
+   COLOUR white like the pill box, black like the dock, one safety-yellow for warnings and progress
+   TYPE Archivo wide 800 for titles, Archivo for text
+   LAYOUT title across the top, renders side by side beneath, facts row; steps in one column with tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121315);--ink:light-dark(#111214,#f1f1ee);--mute:light-dark(#5b5d62,#a6a8ad);--line:light-dark(#dcdcd8,#2e3034);--panel:light-dark(#f3f3f0,#1b1c1f);--dock:light-dark(#1c1d20,#2a2b2f);--acc:#ffd400;--accink:#1a1600;--led:light-dark(#0a8f3c,#4be07f)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-stretch:112%;font-weight:800;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(24px,3vw,32px)}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:8px 0;max-width:70ch}
+a{color:inherit}
+.lede{font-size:18px;color:var(--mute);max-width:62ch;margin-top:14px}
+.top{display:grid;gap:18px}
+.renders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:26px}
+.renders figure{margin:0;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.renders img{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover}
+.renders figcaption{font-size:14px;color:#55575c;padding:8px 12px;border-top:1px solid #e6e6e2}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:14px}
+.facts div{background:var(--bg);padding:12px 14px}
+.facts b{display:block;font-size:26px;font-stretch:112%;font-weight:800;white-space:nowrap}
+.facts span{font-size:14px;color:var(--mute)}
+nav{position:sticky;top:0;z-index:5;background:var(--dock);color:#f1f1ee}
+nav .wrap{display:flex;gap:14px;align-items:center;padding:10px max(5vw,16px)}
+.links{display:flex;gap:4px;overflow-x:auto;flex:1;scrollbar-width:none}
+.links a{flex:none;text-decoration:none;font-size:14px;padding:8px 10px;border-radius:6px}
+.links a:hover,.links a:focus-visible{background:#3a3b40}
+.prog{flex:none;display:flex;align-items:center;gap:8px;font-size:14px;white-space:nowrap}
+.meter{width:90px;height:8px;background:#3a3b40;border-radius:4px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
+section.step{border-top:1px solid var(--line)}
+.head{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.head h2 .n{display:inline-block;min-width:1.6em;color:var(--mute)}
+.done{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:22px;cursor:pointer;font-size:15px;user-select:none}
+.done input{width:20px;height:20px;accent-color:#111;margin:0}
+.done:has(input:checked){background:var(--acc);color:var(--accink);border-color:var(--acc)}
+.done:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+section.is-done .body{opacity:.55}
+.body{max-width:900px}
+ol,ul{padding-inline-start:1.3em;max-width:72ch}
+li{margin:5px 0}
+.warn{background:var(--acc);color:var(--accink);border-radius:8px;padding:12px 16px;margin:14px 0;max-width:72ch}
+.warn b{font-weight:800}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;border-bottom:2px solid var(--ink)}
+td.q{white-space:nowrap}
+code{font:14px/1.4 ui-monospace,Consolas,monospace;background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.code{position:relative;background:var(--dock);color:#f1f1ee;border-radius:8px;padding:14px 16px;margin:12px 0;max-width:900px}
+.code pre{margin:0;overflow-x:auto;font:14px/1.5 ui-monospace,Consolas,monospace;padding-right:70px}
+.copy{position:absolute;top:8px;right:8px;min-height:36px;padding:0 12px;border:1px solid #55575c;background:#2c2d31;color:#f1f1ee;border-radius:6px;font:inherit;font-size:14px;cursor:pointer}
+.copy:focus-visible{outline:2px solid var(--acc)}
+.lidmap{display:grid;grid-template-columns:repeat(5,minmax(0,64px));gap:6px;margin:14px 0 4px}
+.lidmap div{aspect-ratio:1.1;display:grid;place-items:center;border:1px solid var(--line);background:var(--panel);border-radius:6px;font-weight:700;font-stretch:112%}
+.lidmap .one{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+.side{font-size:14px;color:var(--mute)}
+.fig{position:relative;min-height:400px;margin:16px 0;background:var(--panel);border-radius:10px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{paint-order:stroke;stroke:var(--panel);stroke-width:4px;font-family:Archivo,system-ui,sans-serif}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;max-width:1100px}
+.shot{margin:16px 0 20px;max-width:900px;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.shot img{display:block;width:100%;height:auto;aspect-ratio:14/9}
+.shot figcaption{font-size:14px;color:#55575c;padding:8px 12px;border-top:1px solid #e6e6e2}
+.wiring{margin:16px 0 20px;max-width:900px;background:var(--panel);border-radius:10px}
+.wiring svg{display:block;width:100%;min-width:720px;height:auto}
+.wiring .v5{stroke:#d33}.wiring .gnd{stroke:var(--ink)}.wiring .sig{stroke:var(--led)}
+.wiring .part rect,.wiring .part path{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.wiring .part path:not([d$="Z"]){fill:none}
+.wiring text{fill:var(--ink);stroke:none}.wiring .v5t{fill:#d33}
+.reset{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:22px;background:none;color:inherit;font:inherit;cursor:pointer}
+footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.renders{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--mute);flex:none}.prog .meter{display:none}}
+@media(prefers-reduced-motion:reduce){.meter i{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap top">
+    <h1>Building a PillPal dock</h1>
+    <p class="lede">One unit: the white 20-compartment pill box, screwed onto the black dock that holds the ESP32, the OLED and the wiring. This guide is for version 3, the addressable WS2812B strip. It runs from a built-in LiPo battery, charged from a USB phone charger through a USB-C cable that leaves through the back wall. Tick each step off as you go; your ticks stay in this browser.</p>
+  </div>
+  <div class="wrap">
+    <div class="renders">
+      <figure><img src="dock_assembly.png" alt="Assembled PillPal dock: white pill box with 20 numbered lids on a black tray with a sloped screen panel"><figcaption>Assembled</figcaption></figure>
+      <figure><img src="dock_exploded.png" alt="Exploded view: pill box lifted off the tray, screen panel lifted off the sloped ledge"><figcaption>Exploded: pill box, screen panel, tray</figcaption></figure>
+    </div>
+    <div class="facts">
+      <div><b>4</b><span>printed parts</span></div>
+      <div><b>8 h 40 m</b><span>printing per unit</span></div>
+      <div><b>35</b><span>LEDs, 5 pieces of 7</span></div>
+      <div><b>12</b><span>screws in 3 sizes</span></div>
+      <div><b>158 × 181</b><span>mm footprint, about 55 mm tall</span></div>
+    </div>
+  </div>
+</header>
+
+<nav aria-label="Steps">
+  <div class="wrap">
+    <div class="links">
+      <a href="#parts">Parts</a><a href="#print">1 Print</a><a href="#lids">2 Lids</a><a href="#strip">3 Strip</a><a href="#perf">4 Perfboard</a><a href="#tray">5 Tray</a><a href="#panel">6 Panel</a><a href="#firmware">7 Firmware</a><a href="#test">8 Test</a><a href="#close">9 Close</a><a href="#power">10 Power</a><a href="#trouble">Problems</a>
+    </div>
+    <div class="prog"><span id="progtxt">0 of 9 done</span><div class="meter"><i id="bar"></i></div></div>
+  </div>
+</nav>
+
+<main>
+<section class="band" id="parts">
+  <div class="wrap">
+    <h2>Before you start</h2>
+    <div class="warn"><b>Measure your boards before printing.</b> The dock is drawn for an ESP32 DevKit of 51.5 × 28.5 mm, an OLED module of 27.5 × 28 mm and a 70 × 50 mm perfboard. If yours differ, change <code>esp</code>, <code>oled</code> and <code>perf</code> in <code>pillpal_dock.scad</code> and export the STLs again.</div>
+    <div class="two">
+      <div>
+        <h3>Parts for one unit</h3>
+        <div class="scroll"><table>
+          <thead><tr><th>Part</th><th>Qty</th></tr></thead>
+          <tbody id="partsrows"></tbody>
+        </table></div>
+      </div>
+      <div>
+        <h3>Screws</h3>
+        <div class="scroll"><table>
+          <thead><tr><th>Screw</th><th>Qty</th><th>Holds</th></tr></thead>
+          <tbody>
+            <tr><td class="q">M3 × 6 self-tapping</td><td>4</td><td>Tray side walls into the pill box ends</td></tr>
+            <tr><td class="q">M3 × 8 self-tapping</td><td>4</td><td>Screen panel corners</td></tr>
+            <tr><td class="q">M2 × 6 self-tapping</td><td>4</td><td>Perfboard to its standoffs</td></tr>
+          </tbody>
+        </table></div>
+        <h3>Tools</h3>
+        <p>Soldering iron, thin rosin-core solder, flux pen, wire stripper, flush cutters, scissors, multimeter, heat-shrink and a heat gun, hot glue gun, small Phillips screwdriver.</p>
+        <p class="side">What to buy for 6 units: <code>SHOPPING_LIST_6.md</code>. Other light versions and full wiring: <code>LED_WIRING.md</code>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band step" id="print" data-step>
+  <div class="wrap body-wrap">
+    <div class="head"><h2><span class="n">1</span>Print the parts</h2></div>
+    <div class="body">
+      <p>FabLab settings for every part: Bambu P1S or X1E, PLA Basic, “0.20mm Standard @BBL X1C”, 15% grid infill, support Normal/Tree (auto), brim auto. No part should need supports.</p>
+      <div class="scroll"><table class="stack">
+        <thead><tr><th>File (in <code>enclosure/</code>)</th><th>Colour</th><th>Lay it</th><th>Time</th></tr></thead>
+        <tbody>
+          <tr><td data-l="File"><code>pillbox.stl</code></td><td data-l="Colour">white</td><td data-l="Lay it">open side up</td><td data-l="Time" class="q">3 h 37 m</td></tr>
+          <tr><td data-l="File"><code>pillbox_lids.stl</code></td><td data-l="Colour">white</td><td data-l="Lay it">face down, as exported</td><td data-l="Time" class="q">1 h 27 m</td></tr>
+          <tr><td data-l="File"><code>dock_tray.stl</code></td><td data-l="Colour">black</td><td data-l="Lay it">open side up</td><td data-l="Time" class="q">3 h 09 m</td></tr>
+          <tr><td data-l="File"><code>dock_panel.stl</code></td><td data-l="Colour">black</td><td data-l="Lay it">face down, as exported</td><td data-l="Time" class="q">25 m</td></tr>
+        </tbody>
+      </table></div>
+      <div class="warn">The pill box must be <b>white</b>: the LEDs shine through its 0.8 mm floor.</div>
+      <p>After printing, remove the brim and strings. Check that the 2 small holes in each end of the pill box and the holes in the tray's 4 support columns are open: they are pilot holes for the self-tapping screws.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band step" id="lids" data-step>
+  <div class="wrap">
+    <div class="head"><h2><span class="n">2</span>Fit the lids</h2></div>
+    <figure class="shot"><img src="img/lids.png" alt="Row 1 finished; row 2’s lids in place, its filament pin going in from the front" loading="lazy"><figcaption>Row 1 finished; row 2’s lids in place, its filament pin going in from the front</figcaption></figure>
+    <div class="body two">
+      <div>
+        <p>Each lid is printed with its compartment number and only fits its own compartment. Hold the box with its front towards you and mark the front with a pen. Compartment 1 is front-left; 1 to 4 run front to back, and each row of 4 steps to the right.</p>
+        <p>For each of the 5 rows:</p>
+        <ol>
+          <li>Lay the row's 4 lids in place: rounded hinge edge on the right of each compartment, finger notch on the left.</li>
+          <li>Line the lid knuckles up with the fixed knuckles on the box.</li>
+          <li>Push a 140 mm piece of 1.75 mm filament in from the front through the whole row until it comes out at the back.</li>
+          <li>Trim both ends flush with flush cutters.</li>
+          <li>Open and close each lid. If one sticks, push the pin out and clean the knuckle holes with a 2.5 mm drill bit by hand.</li>
+        </ol>
+      </div>
+      <div>
+        <p class="side">Seen from above. Back at the top, front (screen panel) at the bottom.</p>
+        <div class="lidmap" id="lidmap" aria-label="Compartment numbers seen from above"></div>
+        <p class="side">Lids open to the right.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band step" id="strip" data-step>
+  <div class="wrap">
+    <div class="head"><h2><span class="n">3</span>Build the LED strip</h2></div>
+    <div class="body" style="max-width:1100px">
+      <p>The strip sits in the 5 channels on the underside of the pill box, one per row, wired in a snake: row 1 runs front to back, row 2 back to front, and so on. The map below is seen from above, like the lid map, so you can check it against the lit compartments.</p>
+      <figure class="shot"><img src="img/strip.png" alt="The pill box upside down: strip pieces in their channels, arrows showing the data direction, joins in the cross channels, leads out at front-left" loading="lazy"><figcaption>The pill box upside down: strip pieces in their channels, arrows showing the data direction, joins in the cross channels, leads out at front-left</figcaption></figure>
+    <div class="fig"><svg id="snake" role="img" aria-label="Map of the strip: five pieces of seven LEDs, one under each row, joined alternately at the back and the front, with the lead wires leaving at front-left"></svg></div>
+      <h3>Cut and test</h3>
+      <ol>
+        <li>Cut <b>5 pieces of 7 LEDs</b>, only across the copper pads between two LEDs.</li>
+        <li>Mark the arrow end of each piece. The arrows point from <b>DIN</b> (data in) to <b>DO</b> (data out).</li>
+        <li>Test one piece on a breadboard first, wired as in step 4, with the test lines from step 8.</li>
+      </ol>
+      <h3>Fit the pieces</h3>
+      <ol>
+        <li>Turn the pill box upside down. Lay each piece in its row's channel with the <b>LEDs facing into the channel</b>, towards the compartments.</li>
+        <li>Centre the 1st LED under the row's first compartment. The 3rd, 5th and 7th then land under the other three.</li>
+        <li>Point the arrows as on the map: rows 1, 3 and 5 front to back; rows 2 and 4 back to front. This must match <code>boxPixel()</code> in the sketch: compartment 1 = LED 1, compartment 5 = LED 14, compartment 20 = LED 35.</li>
+      </ol>
+      <h3>Solder the joins</h3>
+      <p>Join each piece's DO end to the next piece's DIN end with 3 wires of about 40 mm (26 AWG), run along the cross channel: 5V to 5V, GND to GND, DO to DIN. Use the same 3 colours everywhere and heat-shrink every joint.</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Join</th><th>Along</th></tr></thead>
+        <tbody><tr><td>Row 1 DO → row 2 DIN</td><td>back channel</td></tr><tr><td>Row 2 DO → row 3 DIN</td><td>front channel</td></tr><tr><td>Row 3 DO → row 4 DIN</td><td>back channel</td></tr><tr><td>Row 4 DO → row 5 DIN</td><td>front channel</td></tr></tbody>
+      </table></div>
+      <p>Solder 3 lead wires of about <b>150 mm</b> to row 1's DIN end (5V, GND, DIN). They leave at the front-left corner and drop into the tray.</p>
+      <h3>Fix the strip</h3>
+      <p>With the LEDs facing in, the strip's own tape faces out and won't hold. Put a small dot of hot glue at each end of each piece and on each joint. Nothing may hang below the underside: the pill box must still sit flat.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band step" id="perf" data-step>
+  <div class="wrap">
+    <div class="head"><h2><span class="n">4</span>Build the perfboard</h2></div>
+    <div class="body">
+      <h3>Cut it to size first</h3>
+      <p>The tray takes a <b>70 × 50 mm</b> board. A bigger one (for example 7 × 9 cm) runs into the battery, so cut it before you solder anything.</p>
+      <ol>
+        <li>Measure 50 mm along the long side and mark the row of holes nearest to it.</li>
+        <li>Score along that row with a utility knife, 5 or 6 times on each side.</li>
+        <li>Lay the scored line on a table edge and snap the board. A hacksaw works too.</li>
+        <li>Sand the edge smooth. Wear a mask or work by an open window: the dust is itchy.</li>
+        <li>The cut-off corners have no screw holes. Drill 2 mm holes 2.5 mm in from each edge to match the standoffs, or hot glue the board onto them in step 5.</li>
+      </ol>
+    </div>
+    <div class="scroll wiring"><svg viewBox="0 0 860 300" role="img" aria-label="Battery power: USB-C charging cable into the TP4056's own port; battery to TP4056 B+ and B-; TP4056 OUT to MT3608 VIN; MT3608 VOUT to the 5V and GND rails">
+  <g fill="none" stroke-width="3" stroke-linejoin="round">
+    <path class="gnd" d="M130 90H250" stroke-width="7"/><path class="v5" d="M400 70H520M670 70H830M300 170V230"/><path class="gnd" d="M400 110H520M670 110H830M350 170V230"/>
+  </g>
+  <g class="part"><rect x="20" y="35" width="110" height="100" rx="6"/><rect x="250" y="35" width="150" height="135" rx="6"/><rect x="520" y="35" width="150" height="100" rx="6"/><rect x="260" y="230" width="130" height="50" rx="6"/></g>
+  <g font-size="15">
+    <text x="20" y="25">USB-C cable</text><text x="75" y="80" text-anchor="middle">to the</text><text x="75" y="100" text-anchor="middle">charger</text>
+    <text x="250" y="25">TP4056</text><text x="258" y="95">USB-C</text><text x="392" y="75" text-anchor="end">OUT+</text><text x="392" y="115" text-anchor="end">OUT–</text><text x="300" y="162" text-anchor="middle">B+</text><text x="350" y="162" text-anchor="middle">B–</text>
+    <text x="520" y="25">MT3608, set to 5.0 V</text><text x="528" y="75">VIN+</text><text x="528" y="115">VIN–</text><text x="662" y="75" text-anchor="end">VOUT+</text><text x="662" y="115" text-anchor="end">VOUT–</text>
+    <text x="325" y="260" text-anchor="middle">LiPo 503450</text><text x="400" y="255">red to B+, black to B–</text>
+    <text x="700" y="60" class="v5t">to 5V rail</text><text x="700" y="135">to GND rail</text>
+  </g>
+</svg></div>
+    <div class="scroll wiring"><svg viewBox="0 0 860 330" role="img" aria-label="Perfboard wiring: MT3608 output to 5V and GND rails; ESP32 VIN and GND to the rails; GPIO 27 through 330 ohm to strip DIN; 1000 microfarad capacitor across the rails beside the strip leads">
+  <g fill="none" stroke-width="3" stroke-linejoin="round">
+    <path class="v5" d="M130 140H160V60H830"/><path class="gnd" d="M130 180H170V290H830"/>
+    <path class="v5" d="M330 140H360V60"/><path class="gnd" d="M330 250H360V290"/>
+    <path class="v5" d="M720 60V100H740"/><path class="gnd" d="M720 290V250H740"/>
+    <path class="sig" d="M330 180H440M500 180H740"/>
+    <path class="v5" d="M830 60V160"/><path class="gnd" d="M830 172V290"/>
+  </g>
+  <g class="part">
+    <rect x="20" y="115" width="110" height="90" rx="6"/><rect x="200" y="115" width="130" height="155" rx="6"/><rect x="740" y="80" width="70" height="190" rx="6"/>
+    <rect x="440" y="172" width="60" height="16" rx="3"/>
+    <path d="M812 160H848M812 172H848" stroke-width="4"/>
+  </g>
+  <g font-size="15">
+    <text x="30" y="108">MT3608 out</text><text x="118" y="145" text-anchor="end">+</text><text x="118" y="185" text-anchor="end">–</text>
+    <text x="210" y="108">ESP32</text>
+    <text x="320" y="145" text-anchor="end">VIN</text><text x="320" y="185" text-anchor="end">GPIO 27</text><text x="320" y="255" text-anchor="end">GND</text>
+    <text x="470" y="165" text-anchor="middle">330 Ω</text>
+    <text x="748" y="72">Strip</text><text x="750" y="105">5V</text><text x="750" y="185">DIN</text><text x="750" y="255">GND</text>
+    <text x="852" y="150" text-anchor="end">1000 µF</text>
+    <text x="400" y="50" class="v5t">5V rail</text><text x="400" y="315" class="gndt">GND rail (stripe of the capacitor here)</text>
+  </g>
+</svg></div>
+    <figure class="shot"><img src="img/perfboard.svg" style="aspect-ratio:11/6" alt="Top view of the 70 by 50 mm perfboard to scale: red 5V rail and black GND rail along the top fed from the MT3608 at the left and leaving to the strip at the right; a 1000 microfarad can across the rails near the right with its stripe on GND; a 330 ohm resistor in the middle feeding the strip DIN wire; a 3-pin header at lower left for VIN, GND and GPIO 27, with the VIN wire crossing over the GND rail" loading="lazy"><figcaption>What the finished board looks like from the top: rails, capacitor, 330 Ω resistor and the 3-pin header for the ESP32 jumpers. Hole positions are a suggestion: what matters is what joins what.</figcaption></figure>
+      <div class="body two">
+      <div>
+        <h3>Power</h3>
+        <p>Solder a <b>5V rail</b> and a <b>GND rail</b> along the board in 22 AWG wire.</p>
+        <div class="scroll"><table class="stack">
+          <thead><tr><th>From</th><th>To</th></tr></thead>
+          <tbody>
+            <tr><td data-l="From">USB-C cable (for charging)</td><td data-l="To">TP4056's USB-C port, no soldering</td></tr>
+            <tr><td data-l="From">Battery red / black</td><td data-l="To">TP4056 B+ / B–</td></tr>
+            <tr><td data-l="From">TP4056 OUT+ / OUT–</td><td data-l="To">MT3608 VIN+ / VIN–</td></tr>
+            <tr><td data-l="From">MT3608 VOUT+</td><td data-l="To">5V rail</td></tr>
+            <tr><td data-l="From">MT3608 VOUT–</td><td data-l="To">GND rail</td></tr>
+            <tr><td data-l="From">5V rail</td><td data-l="To">ESP32 VIN, by jumper</td></tr>
+            <tr><td data-l="From">GND rail</td><td data-l="To">ESP32 GND, by jumper</td></tr>
+            <tr><td data-l="From">5V rail</td><td data-l="To">Strip lead 5V</td></tr>
+            <tr><td data-l="From">GND rail</td><td data-l="To">Strip lead GND</td></tr>
+            <tr><td data-l="From">1000 µF capacitor</td><td data-l="To">Optional: across 5V and GND next to the strip leads, stripe (–) to GND. Add it if the ESP32 restarts or the strip flickers in step 8.</td></tr>
+          </tbody>
+        </table></div>
+        <p class="side">The battery can't feed the ESP32 directly: 3.0–4.2 V is too low for its 5V pin and it resets during Bluetooth, so the MT3608 raises it to 5 V.</p>
+        <div class="warn"><b>Set the MT3608 to 5.0 V before it touches the rails.</b> First measure the battery (3.0–4.2 V, red wire +). Wire battery, TP4056 and MT3608, leave VOUT loose, and turn the brass screw until VOUT reads 5.0 V. New modules are often set far higher, which destroys the ESP32 and the strip.</div>
+      </div>
+      <div>
+        <h3>Signals</h3>
+        <div class="scroll"><table class="stack">
+          <thead><tr><th>ESP32</th><th>Through</th><th>To</th></tr></thead>
+          <tbody>
+            <tr><td data-l="ESP32">GPIO 27</td><td data-l="Through">330 Ω</td><td data-l="To">Strip lead DIN</td></tr>
+          </tbody>
+        </table></div>
+        <p class="side">If the strip flickers in step 8, add a 74AHCT125 level shifter between GPIO 27 and the 330 Ω resistor.</p>
+        <div class="warn"><b>Check before power.</b> With the multimeter on continuity, 5V and GND must <b>not</b> be connected.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band step" id="tray" data-step>
+  <div class="wrap">
+    <div class="head"><h2><span class="n">5</span>Fit the electronics into the tray</h2></div>
+    <figure class="shot"><img src="img/tray.png" alt="Inside the tray: ESP32 pins-down in its cradle on the left, perfboard on its standoffs, battery behind the perfboard with the TP4056 beside it and the MT3608 behind it, charging cable out through the back wall" loading="lazy"><figcaption>Inside the tray: ESP32 on the left, perfboard at the front right, battery behind it with the TP4056 (right) and MT3608 (back), charging cable out through the back wall</figcaption></figure>
+    <div class="body">
+      <ol>
+        <li><b>Charging cable:</b> feed the USB-A end of a USB-A to USB-C cable out through the 8 mm hole in the back wall from inside (only the cable fits, not the plug), and plug the USB-C end into the TP4056. Put a blob of hot glue or a cable tie on the cable inside so a pull from outside can't tear the TP4056 off.</li>
+        <li><b>Battery and modules:</b> lay the battery flat behind the perfboard, right of the ESP32; TP4056 to its right, MT3608 behind it. Fix all three with double-sided tape, and keep the TP4056 off the battery: it gets warm while charging.</li>
+        <li><b>Perfboard:</b> sit it on the 4 standoffs on the right of the tray floor and fix it with 4 × M2 × 6, or hot glue it onto the standoffs if you didn't drill new holes after cutting.</li>
+        <li><b>ESP32:</b> it sits <b>header pins down</b> on two ledges, with 15 mm of room under it. Push all its jumpers on first (VIN, GND, GPIO 27 and the 4 OLED wires from step 6), then lower it into the cradle on the left: USB end against the left wall, lined up with the USB opening; antenna end against the stop.</li>
+      </ol>
+      <p>Plug a USB cable in from outside to check it reaches the ESP32.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band step" id="panel" data-step>
+  <div class="wrap">
+    <div class="head"><h2><span class="n">6</span>Fit the OLED</h2></div>
+    <figure class="shot"><img src="img/panel.png" alt="Back of the screen panel: OLED in its frame, wires leaving towards the tray" loading="lazy"><figcaption>Back of the screen panel: OLED in its frame, wires leaving towards the tray</figcaption></figure>
+    <div class="body two">
+      <div>
+        <ol>
+          <li>Peel any film off the OLED glass.</li>
+          <li>Push the OLED into the raised frame on the back of the panel, glass to the window. Turn it so the whole lit area shows through the window, which sits 2 mm off centre, away from the pin header. Fix the edges with hot glue, none on the glass.</li>
+          <li>Run the OLED wires through the two openings in the rib under the pill box's front edge, into the main space of the tray.</li>
+        </ol>
+        <p class="side">The 5.2 mm hole beside the screen was for a status LED, which this build leaves out. Leave it open or cover it with tape from the back.</p>
+      </div>
+      <div>
+        <div class="scroll"><table>
+          <thead><tr><th>OLED pin</th><th>ESP32</th></tr></thead>
+          <tbody id="oledrows"></tbody>
+        </table></div>
+        <p class="side">4 female–female jumpers. Go by the labels printed on the module: the pin order differs between makers, and some put VCC first. The firmware is set for this 4-pin module (<code>#define OLED_I2C 1</code>).</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band step" id="firmware" data-step>
+  <div class="wrap">
+    <div class="head"><h2><span class="n">7</span>Upload the firmware</h2></div>
+    <div class="body">
+      <ol>
+        <li>Open <code>FINAL_workshop_code_DSUTD.ino</code> in the Arduino IDE and check <code>#define LED_MODE 3</code>.</li>
+        <li>Plug in USB and upload. The battery can stay connected.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="band step" id="test" data-step>
+  <div class="wrap">
+    <div class="head"><h2><span class="n">8</span>Test before closing</h2></div>
+    <div class="body">
+      <p>Leave the panel and pill box off so you can reach everything. With USB plugged in, open the Serial Monitor at 115200 baud, “Newline” line ending, and send:</p>
+      <div class="code"><pre id="t1">{"now":1796025590,"slots":[{"time":"morning","at":"08:00","blue":1},{"time":"night","at":"22:00","red":1}]}</pre><button class="copy" data-for="t1" type="button">Copy</button></div>
+      <p>The OLED shows the clock and the next dose. Compartment 2 (box 1) flashes at once, and compartment 1 (box 0) at 08:00, ten seconds later. Then send:</p>
+      <div class="code"><pre id="t2">{"taken":true}</pre><button class="copy" data-for="t2" type="button">Copy</button></div>
+      <p>The lights go off. Unplug USB and check the unit keeps running from the battery, then connect from the phone app. Plug the charging cable into the charger (step 10): the TP4056’s red light comes on.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band step" id="close" data-step>
+  <div class="wrap">
+    <div class="head"><h2><span class="n">9</span>Close the dock</h2></div>
+    <figure class="shot"><img src="img/close.png" alt="Closing: panel onto the sloped ledge with 4 × M3 × 8, pill box onto the tray with 4 × M3 × 6 through the side walls" loading="lazy"><figcaption>Closing: panel onto the sloped ledge with 4 × M3 × 8, pill box onto the tray with 4 × M3 × 6 through the side walls</figcaption></figure>
+    <div class="body">
+      <ol>
+        <li><b>Panel:</b> lay it on the sloped front ledge, OLED window lower left, and screw it to the 4 columns with 4 × M3 × 8.</li>
+        <li><b>Pill box:</b> feed the strip leads into the tray and lower the box onto the inner ledge, compartment 1 at front-left. No wire may be pinched.</li>
+        <li>Screw the tray's side walls into the pill box ends with 4 × <b>M3 × 6</b>, 2 per side.</li>
+      </ol>
+      <div class="warn"><b>Use M3 × 6 here, not M3 × 8:</b> the longer screws bottom out in the holes.</div>
+      <p>To open it later, take out the 4 side screws and lift the pill box off.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band step" id="power" data-step>
+  <div class="wrap">
+    <div class="head"><h2><span class="n">10</span>Charge the battery</h2></div>
+    <figure class="shot"><img src="img/power.png" alt="The finished dock seen from the back, a USB phone charger behind it, the charging cable coming out of the back wall" loading="lazy"><figcaption>Charging: plug the cable from the back wall into a USB phone charger</figcaption></figure>
+    <div class="body two">
+      <div>
+        <ol>
+          <li>Plug the cable from the back wall into the <b>USB-A port</b> of a 5 V phone charger, 1 A or more. The dock keeps running while it charges.</li>
+          <li>Empty to full takes about 1.5–2 hours. With the dock open, the TP4056's light is red while charging and blue or green when full.</li>
+          <li>Time it once: charge it full, unplug it and note when it goes off. Use that time, not the estimate.</li>
+        </ol>
+        <div class="warn"><b>Use a USB-A to USB-C cable, not USB-C to USB-C.</b> Many TP4056 boards leave out the parts a USB-C charger needs to see, so with a C-to-C cable it never charges.</div>
+        <div class="warn"><b>The battery lasts hours, not days.</b> Keep the dock plugged in at home and let the battery cover moving it and power cuts, or charge it every night.</div>
+      </div>
+      <div>
+        <div class="scroll"><table>
+          <thead><tr><th>Battery</th><th>Runs about</th></tr></thead>
+          <tbody><tr><td class="q">503450, 1000 mAh</td><td class="q">5–10 hours</td></tr></tbody>
+        </table></div>
+        <p class="side">Estimate for 0.3–0.6 W at about 85% boost efficiency; the dock's real draw is not measured yet.</p>
+        <p class="side">When the battery runs flat, the TP4056's protection cuts the power and the dock forgets the time until the phone app connects again.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="trouble" style="border-top:1px solid var(--line)">
+  <div class="wrap">
+    <h2>If something doesn't work</h2>
+    <div class="scroll" style="max-width:1000px"><table class="stack">
+      <thead><tr><th>Problem</th><th>Check</th></tr></thead>
+      <tbody id="troublerows"></tbody>
+    </table></div>
+    <p style="margin-top:24px"><button class="reset" id="reset" type="button">Clear my ticks</button></p>
+  </div>
+</section>
+</main>
+
+<footer class="band"><div class="wrap">From <code>ASSEMBLY.md</code>, <code>pillpal_dock.scad</code> and <code>pillbox.scad</code>. Renders are OpenSCAD previews of the design files.</div></footer>
+
+<script>
+{
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const parts = [
+  ['Printed pill box, white','1'],['Printed lids, white','20'],['Printed tray, black','1'],['Printed screen panel, black','1'],
+  ['1.75 mm PLA filament, 140 mm pieces (hinge pins)','5'],['ESP32-WROOM-32 DevKit','1'],['SSD1306 0.96" OLED, 4-pin I2C','1'],
+  ['WS2812B strip, 60 LEDs/m, 10 mm wide','35 LEDs'],['Perfboard, 7 × 5 cm','1'],
+  ['LiPo cell 503450, 3.7 V 1000 mAh','1'],['TP4056 charger with protection (OUT+ / OUT– pads)','1'],['MT3608 boost module','1'],['USB-A to USB-C cable (stays in the dock for charging)','1'],['USB phone charger with a USB-A port, 5 V 1 A+ (one you have)','1'],['330 Ω resistor (recommended)','1'],['1000 µF capacitor, 10V+ (optional)','1'],
+  ['Female–female jumpers (OLED)','4'],['Male–female jumpers (ESP32 to perfboard)','about 5'],
+  ['26 AWG wire, 3 colours','about 0.5 m each'],['22 AWG wire, red + black','about 0.3 m each']];
+document.getElementById('partsrows').innerHTML = parts.map(p => `<tr><td>${esc(p[0])}</td><td class="q">${esc(p[1])}</td></tr>`).join('');
+const oled = [['GND','GND'],['VCC','3V3'],['SCL','GPIO 22'],['SDA','GPIO 21']];
+document.getElementById('oledrows').innerHTML = oled.map(o => `<tr><td>${esc(o[0])}</td><td class="q">${esc(o[1])}</td></tr>`).join('');
+const trouble = [
+  ['Nothing lights, OLED blank','Battery charged (plug in the charger); 5.0 V between the rails, else set the MT3608 again (step 4)'],
+  ['OLED blank, strip works','The 4 OLED wires: SDA and SCL not swapped, VCC on 3V3 not 5V. If the Serial Monitor says “OLED not found”, try #define OLED_ADDR 0x3D'],
+  ['Only the first few LEDs light','A broken join between rows (step 3)'],
+  ['Wrong compartment lights','A piece reversed or in the wrong row (step 3)'],
+  ['LEDs flicker or show random colours','Add the 74AHCT125 level shifter (step 4)'],
+  ['Lid stiff','Clean the knuckle holes with a 2.5 mm drill bit by hand'],
+  ['Goes off after a few hours','Battery flat: plug in the charger (step 10)'],['TP4056 light stays off when charging','Use a USB-A to USB-C cable from the charger\'s USB-A port (step 10)'],['Restarts when lights come on','Battery nearly flat, or MT3608 set below 5 V'],
+  ['Pill box rocks on the tray','Glue or wires sticking out below its underside']];
+document.getElementById('troublerows').innerHTML = trouble.map(t => `<tr><td data-l="Problem"><b>${esc(t[0])}</b></td><td data-l="Check">${esc(t[1])}</td></tr>`).join('');
+
+// lid map: back row (4, 8, ...) at the top
+const lm = [];
+for (let j = 3; j >= 0; j--) for (let k = 0; k < 5; k++) { const n = k * 4 + j + 1; lm.push(`<div class="${n === 1 ? 'one' : ''}">${n}</div>`); }
+document.getElementById('lidmap').innerHTML = lm.join('');
+
+// done ticks, kept in this browser only
+const KEY = 'pillpal-assembly-done';
+let done = {};
+try { done = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { done = {}; }
+const steps = [...document.querySelectorAll('[data-step]')];
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(done)); } catch (e) {} };
+const prog = () => {
+  const n = steps.filter(s => done[s.id]).length;
+  document.getElementById('progtxt').textContent = `${n} of ${steps.length} done`;
+  document.getElementById('bar').style.width = (100 * n / steps.length) + '%';
+};
+for (const s of steps) {
+  const lab = document.createElement('label');
+  lab.className = 'done';
+  lab.innerHTML = `<input type="checkbox" id="done-${s.id}"> Done`;
+  s.querySelector('.head').appendChild(lab);
+  const cb = lab.querySelector('input');
+  cb.checked = !!done[s.id];
+  s.classList.toggle('is-done', cb.checked);
+  cb.addEventListener('change', () => { done[s.id] = cb.checked; s.classList.toggle('is-done', cb.checked); save(); prog(); });
+}
+document.getElementById('reset').addEventListener('click', () => {
+  done = {}; save();
+  for (const s of steps) { s.querySelector('input').checked = false; s.classList.remove('is-done'); }
+  prog();
+});
+prog();
+
+for (const b of document.querySelectorAll('.copy')) b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(document.getElementById(b.dataset.for).textContent); b.textContent = 'Copied'; }
+  catch (e) { b.textContent = 'Select and copy'; }
+  setTimeout(() => { b.textContent = 'Copy'; }, 1800);
+});
+
+// strip snake map, seen from above: rows left to right, front at the bottom
+const s = document.getElementById('snake');
+const draw = () => {
+  const W = s.clientWidth, H = s.clientHeight;
+  if (!W || !H) return;
+  const narrow = W < 520;
+  const L = narrow ? 34 : 120, R = 16, T = 40, B = 64;
+  const cw = (W - L - R) / 5, ch = (H - T - B) / 4;
+  const yC = j => H - B - (j + 0.5) * ch;          // compartment centre, j = 0 front
+  const xC = k => L + (k + 0.5) * cw;
+  const sw = Math.min(16, cw * 0.18);
+  let o = '';
+  o += `<text x="${L}" y="22" font-size="14" fill="var(--mute)">Back</text>`;
+  for (let k = 0; k < 5; k++) for (let j = 0; j < 4; j++) {
+    const n = k * 4 + j + 1;
+    o += `<rect x="${L + k * cw + 4}" y="${T + (3 - j) * ch + 4}" width="${cw - 8}" height="${ch - 8}" rx="6" fill="var(--bg)" stroke="var(--line)"/>`;
+    o += `<text x="${L + k * cw + 12}" y="${T + (3 - j) * ch + 24}" font-size="14" font-weight="700" fill="var(--mute)">${n}</text>`;
+  }
+  for (let k = 0; k < 5; k++) {
+    const x = xC(k), up = k % 2 === 0;
+    const y0 = yC(0) + ch * 0.32, y1 = yC(3) - ch * 0.32;
+    o += `<rect x="${x - sw / 2}" y="${y1}" width="${sw}" height="${y0 - y1}" rx="3" fill="var(--dock)"/>`;
+    for (let i = 0; i < 7; i++) {
+      const y = yC(0) - i * ch / 2, lit = i % 2 === 0;
+      const num = up ? k * 7 + i + 1 : k * 7 + (6 - i) + 1;
+      const d = lit ? sw * 0.7 : sw * 0.45;
+      o += `<rect x="${x - d / 2}" y="${y - d / 2}" width="${d}" height="${d}" rx="1.5" fill="${lit ? 'var(--acc)' : '#8a8c90'}"/>`;
+      if (lit) o += `<text x="${x + sw / 2 + 5}" y="${y + 5}" font-size="14" fill="var(--ink)">${narrow ? num : 'LED ' + num}</text>`;
+    }
+    // direction chevrons between LEDs
+    for (let i = 0; i < 6; i += 2) {
+      const y = yC(0) - (i + 1) * ch / 2, a = up ? -1 : 1, h = Math.max(4, sw * 0.35);
+      o += `<path d="M${x - h} ${y - a * h / 2} L${x} ${y + a * h / 2} L${x + h} ${y - a * h / 2}" fill="none" stroke="var(--acc)" stroke-width="2"/>`;
+    }
+  }
+  // joins: 1-2 and 3-4 at the back, 2-3 and 4-5 at the front
+  for (let k = 0; k < 4; k++) {
+    const back = k % 2 === 0;
+    const y = back ? yC(3) - ch * 0.32 : yC(0) + ch * 0.32;
+    const yy = back ? y - 10 : y + 10;
+    o += `<path d="M${xC(k)} ${y} V${yy} H${xC(k + 1)} V${y}" fill="none" stroke="var(--led)" stroke-width="3" stroke-linejoin="round"/>`;
+  }
+  // lead wires from row 1 DIN at front-left
+  const ly = yC(0) + ch * 0.32, lx = xC(0);
+  o += `<path d="M${lx} ${ly} V${H - B + 22} H${narrow ? 8 : 16}" fill="none" stroke="var(--led)" stroke-width="3" stroke-linejoin="round"/>`;
+  o += `<text x="${narrow ? 8 : 16}" y="${H - B + 44}" font-size="14" fill="var(--ink)">${narrow ? 'Leads to perfboard' : 'Leads to perfboard: 5V, GND, DIN (150 mm)'}</text>`;
+  o += `<text x="${W - R}" y="${H - 12}" font-size="14" fill="var(--mute)" text-anchor="end">Front, screen panel</text>`;
+  if (!narrow) {
+    o += `<text x="8" y="${T + 18}" font-size="14" fill="var(--mute)">Yellow: LED</text>`;
+    o += `<text x="8" y="${T + 36}" font-size="14" fill="var(--mute)">under a</text>`;
+    o += `<text x="8" y="${T + 54}" font-size="14" fill="var(--mute)">compartment</text>`;
+    o += `<text x="8" y="${T + 84}" font-size="14" fill="var(--led)">Green: wires</text>`;
+  }
+  s.innerHTML = o;
+};
+const ro = new ResizeObserver(draw);
+ro.observe(s);
+}
+</script>
+</body>
+</html>

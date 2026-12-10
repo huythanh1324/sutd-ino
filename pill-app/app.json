@@ -1,14 +1,18 @@
 {
   "expo": {
-    "name": "Pill Box",
+    "name": "PillPal",
     "slug": "pill-app",
+    "scheme": "pillpal",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.dsutd.pillbox"
+      "bundleIdentifier": "com.dsutd.pillbox",
+      "entitlements": {
+        "com.apple.developer.usernotifications.time-sensitive": true
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -22,7 +26,8 @@
       "permissions": [
         "android.permission.BLUETOOTH",
         "android.permission.BLUETOOTH_ADMIN",
-        "android.permission.BLUETOOTH_CONNECT"
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.SCHEDULE_EXACT_ALARM"
       ]
     },
     "web": {
@@ -34,7 +39,16 @@
         {
           "isBackgroundEnabled": false,
           "neverForLocation": true,
-          "bluetoothAlwaysPermission": "Pill Box uses Bluetooth to connect to your pill box and pulse sensor."
+          "bluetoothAlwaysPermission": "Pill Box uses Bluetooth to connect to your pill box."
+        }
+      ],
+      "expo-router",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-notifications",
+        {
+          "sounds": ["./assets/sounds/pill_alarm.wav"],
+          "enableRemoteNotifications": false
         }
       ]
     ],

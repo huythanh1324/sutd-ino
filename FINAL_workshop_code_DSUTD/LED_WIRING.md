@@ -1,25 +1,41 @@
-# Pill box lights: three hardware versions
+# Pill box lights: four hardware versions
 
-The box light works the same in all three versions:
+The box light works the same in all versions:
 
-- **Box N = slot N** in the app's schedule list (first slot = box 0, second = box 1, …, up to 28 boxes).
+- **Box N = slot N** in the app's schedule list (first slot = box 0, second = box 1, …, up to 20 boxes).
 - When a slot's time arrives, its box lights.
-- It stays lit until you tap **Pills taken** in the app.
+- It flashes white, 10 s on and 10 s off, until you tap **Pills taken** in the app (`BLINK_MS` in the sketch).
 
 Pick the version in the sketch, near the "Pill box lights" section of `FINAL_workshop_code_DSUTD.ino`:
 
 ```cpp
-#define LED_MODE 1   // 1, 2 or 3
+#define LED_MODE 3   // 1, 2, 3 or 4 (3 is the default)
 ```
+
+## Version 4 (demo): plain 5 mm LEDs, one per box
+
+For the demo, before the strip parts arrive. No extra chips or power supply: it runs on USB.
+
+Wire each LED like this: **GPIO pin → 220 Ω resistor → LED long leg (+)**, then **LED short leg (–) → GND**.
+
+| LED | Box / app slot | ESP32 pin |
+|---|---|---|
+| 1 | Slot 1 | GPIO 27 (D27) |
+| 2 | Slot 2 | GPIO 25 (D25) |
+| 3 | Slot 3 | GPIO 33 (D33) |
+
+- To use more or fewer LEDs, or other pins, edit `BOX_PINS` in the sketch. Slots past the last LED still show on the OLED, but no LED lights.
+- Any resistor from 100 Ω to 1 kΩ works; a bigger value gives a dimmer LED.
+- Don't use GPIO 26: it is already the status LED that flashes while a dose is due.
 
 | | Version 1 | Version 2 | Version 3 |
 |---|---|---|---|
 | Strip | Non-addressable 5V | Non-addressable 5V | Addressable 5V (WS2812B) |
 | Shows which box | No: whole strip = "time to take pills" | Yes, one piece per box | Yes, one LED per box |
-| Extra chips | 1 MOSFET | 4 × 74HC595 + 4 × ULN2803 | None |
+| Extra chips | 1 MOSFET | 3 × 74HC595 + 3 × ULN2803 | None |
 | ESP32 pins | GPIO 27 | GPIO 25, 32, 33 | GPIO 27 |
 
-Pins already used by the current build (don't reuse them): 21/22 (sensor), 18/23/4/2/5 (OLED), 26 (status LED).
+Version 4 uses GPIO 27, 25, 33 (see above). Pins already used by the current build (don't reuse them): 18/23/4/2/5 (OLED), 26 (status LED).
 
 ---
 
@@ -68,9 +84,9 @@ Each box has its own strip piece, so only the due box lights.
 ### Parts
 | Part | Qty |
 |---|---|
-| 74HC595 shift register (DIP-16) | 4 |
-| ULN2803 driver (DIP-18) | 4 |
-| 100 nF ceramic capacitor (one at each 74HC595) | 4 |
+| 74HC595 shift register (DIP-16) | 3 |
+| ULN2803 driver (DIP-18) | 3 |
+| 100 nF ceramic capacitor (one at each 74HC595) | 3 |
 | 5V 2A supply + DC jack | 1 |
 | Perfboard, wire, heat shrink | — |
 
@@ -80,10 +96,10 @@ Cut the strip only at its scissor marks. Each piece needs its own **+5V** and **
 | ESP32 | 74HC595 pin | Goes to |
 |---|---|---|
 | GPIO 25 | 14 SER (data) | **Chip 1 only** |
-| GPIO 33 | 11 SRCLK (clock) | All 4 chips |
-| GPIO 32 | 12 RCLK (latch) | All 4 chips |
-| 3.3V | 16 VCC, 10 SRCLR | All 4 chips |
-| GND | 8 GND, 13 OE | All 4 chips |
+| GPIO 33 | 11 SRCLK (clock) | All 3 chips |
+| GPIO 32 | 12 RCLK (latch) | All 3 chips |
+| 3.3V | 16 VCC, 10 SRCLR | All 3 chips |
+| GND | 8 GND, 13 OE | All 3 chips |
 | — | 9 QH' (data out) | → pin 14 SER of the **next** chip |
 
 Put a 100 nF capacitor between pin 16 and pin 8 of every 74HC595, close to the chip.
@@ -110,19 +126,32 @@ Each 74HC595 drives one ULN2803:
 |---|---|
 | 1 (connected to the ESP32) | Boxes 0–7 |
 | 2 | Boxes 8–15 |
-| 3 | Boxes 16–23 |
-| 4 | Boxes 24–27 (QE–QH unused) |
+| 3 | Boxes 16–19 (QE–QH unused) |
 
 ---
 
 ## Version 3: addressable strip (WS2812B)
 
-Each box gets one LED cut from the strip; all pieces are chained.
+The strip goes in the channels under the printed pill box (`enclosure/pillbox.scad`).
+
+1. Cut it into **5 pieces of 7 LEDs**, one per row of 4 compartments.
+2. In each piece, the **1st, 3rd, 5th and 7th** LEDs sit under the compartments. The LEDs in between stay off.
+3. Wire the pieces in a snake with 3 wires (5V, GND, data) through the end channels. Every second row runs back the other way:
+
+| Compartment | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| Strip LED | 1 | 3 | 5 | 7 |
+
+| Compartment | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|
+| Strip LED | 14 | 12 | 10 | 8 |
+
+LED numbers count from 1 at the DIN end. Rows 3–5 follow the same pattern (compartment 9 = LED 15, compartment 20 = LED 35), so the box uses 35 LEDs. The mapping is `boxPixel()` in the sketch; change `LED_STEP` or `BOX_COLS` there if the strip is laid differently.
 
 ### Parts
 | Part | Qty |
 |---|---|
-| WS2812B strip, 5V, 30 LEDs/m | 1 m |
+| WS2812B strip, 5V, 60 LEDs/m, 10 mm wide | 1 m |
 | 330 Ω resistor (data line) | 1 |
 | 1000 µF capacitor, 6.3V+ (across 5V/GND at the strip input) | 1 |
 | 74AHCT125 level shifter, optional (only if the LEDs flicker) | 1 |
@@ -130,12 +159,12 @@ Each box gets one LED cut from the strip; all pieces are chained.
 
 ### Wiring
 ```
-GPIO 27 ──330 Ω──► DIN [box 0] DO ──► DIN [box 1] DO ──► ... ──► [box 27]
-5V supply + ──────── +5V on every piece (chained with the data)
-GND ──────────────── GND on every piece (and ESP32 GND)
-1000 µF across +5V/GND at box 0 (stripe = – leg → GND)
+GPIO 27 ──330 Ω──► DIN of LED 1 ──► ... (5 pieces wired in a snake under the rows)
+5V supply + ──────── strip +5V
+GND ──────────────── strip GND (and ESP32 GND)
+1000 µF across +5V/GND at the strip input (stripe = – leg → GND)
 ```
-Follow the arrows on the strip: data goes **DO → DIN**. The piece nearest the ESP32 is box 0.
+Follow the arrows on the strip: data goes **DO → DIN**. LED 1 is the end wired to the ESP32.
 
 ---
 

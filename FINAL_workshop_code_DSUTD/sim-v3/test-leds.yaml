@@ -4,7 +4,7 @@ name: Pill box lights v3
 version: 1
 author: pill-box
 steps:
-  - wait-serial: 'Starting HR + SpO2 readings...'
+  - wait-serial: 'PillPal ready'
   # Clock = Monday 07:59:50; 10 slots, slot 9 (07:00) is due
   - write-serial: "{\"now\":1796025590,\"slots\":[{\"time\":\"s0\",\"at\":\"08:00\"},{\"time\":\"s1\",\"at\":\"20:00\"},{\"time\":\"s2\",\"at\":\"20:00\"},{\"time\":\"s3\",\"at\":\"20:00\"},{\"time\":\"s4\",\"at\":\"20:00\"},{\"time\":\"s5\",\"at\":\"20:00\"},{\"time\":\"s6\",\"at\":\"20:00\"},{\"time\":\"s7\",\"at\":\"20:00\"},{\"time\":\"s8\",\"at\":\"20:00\"},{\"time\":\"s9\",\"at\":\"07:00\"}]}\n"
   - wait-serial: 'Box lit: 9'

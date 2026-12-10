@@ -4,7 +4,3 @@
 version = 1
 firmware = '../build-v3/FINAL_workshop_code_DSUTD.ino.bin'
 elf = '../build-v3/FINAL_workshop_code_DSUTD.ino.elf'
-
-[[chip]]
-name = 'max30105'
-binary = '../chips/max30105.chip.wasm'

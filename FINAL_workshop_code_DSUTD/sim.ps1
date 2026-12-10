@@ -9,10 +9,7 @@ Set-Location $PSScriptRoot
 $project = "sim-v$Mode"
 $build = "build-v$Mode"
 
-wokwi-cli chip compile chips/max30105.chip.c -o chips/max30105.chip.wasm -q
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-# -DWOKWI: I2C OLED instead of SPI, no BLE (see the #ifdef WOKWI blocks in the sketch)
+# -DWOKWI: I2C OLED even if OLED_I2C is 0, and no BLE (see the WOKWI blocks in the sketch)
 arduino-cli compile --fqbn esp32:esp32:esp32 --build-property "compiler.cpp.extra_flags=-DWOKWI -DLED_MODE=$Mode" --output-dir $build .
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
