@@ -1,4 +1,4 @@
-# Box lights test (LED_MODE 1). Run from the sketch folder: .\sim.ps1 -Mode 1 -Seconds 25 -Scenario sim-v1/test-leds.yaml
+# Box lights test (LED_MODE 1). Run from the sketch folder: .\sim.ps1 -Mode 1 -Seconds 35 -Scenario sim-v1/test-leds.yaml
 # (needs ~20 s of sim time; longer runs can hit the free plan's 5-minute connection limit)
 name: Pill box lights
 version: 1
@@ -20,4 +20,11 @@ steps:
   - write-serial: "{\"taken\":true}\n"
   - wait-serial: 'Boxes off: taken'
   - delay: 100ms
+  - expect-pin: { part-id: esp, name: 27, value: 0 }
+  # The box picker's "Flash" button: every compartment blinks fast for 5 s, then the lights go back
+  - write-serial: "{\"identify\":true}\n"
+  - wait-serial: 'Identify: flashing all boxes'
+  - delay: 100ms
+  - expect-pin: { part-id: esp, name: 27, value: 1 }
+  - delay: 6000ms
   - expect-pin: { part-id: esp, name: 27, value: 0 }

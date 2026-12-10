@@ -3,8 +3,8 @@ import { Alert, PermissionsAndroid, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BleManager, Device, Subscription } from 'react-native-ble-plx';
 import {
-  DEFAULT_BOXES, DEFAULT_SLOTS, DEVICE_NAME, MAX_PAYLOAD, SCHEDULE_UUID, SERVICE_UUID,
-  Dose, Slot, buildPayload, doseKey, dueDose, fromBase64, slotsFromBox, toBase64,
+  DEFAULT_BOXES, DEFAULT_SLOTS, MAX_PAYLOAD, SCHEDULE_UUID, SERVICE_UUID,
+  Dose, Slot, boxIdOf, boxLabel, buildPayload, doseKey, dueDose, fromBase64, slotsFromBox, toBase64,
 } from '../protocol';
 import { allowExactAlarms, allowReminders, clearReminders, scheduleReminders, scheduleSnooze } from './reminders';
 
@@ -15,7 +15,13 @@ type Saved = {
   slots: Slot[] | null; taken: Record<string, string>; since: number; boxes?: number;
   reminders?: boolean; // phone alarms at each dose time (default on)
   exactAsked?: boolean; // asked once at launch for Android exact alarms
+  box?: MyBox | null; // the pill box this phone uses; null until picked on the Bluetooth screen
 };
+
+// deviceId: Bluetooth id this phone sees (MAC on Android, a per-phone UUID on iOS); id: "A3F2" from "PillPal-A3F2"
+export type MyBox = { deviceId: string; id: string };
+// A box heard while scanning, for the picker
+export type NearbyBox = { device: Device; id: string; rssi: number | null };
 
 type Store = {
   slots: Slot[];
@@ -30,6 +36,13 @@ type Store = {
   lastTaken: Dose | null;
   reminders: boolean;
   setReminders: (on: boolean) => Promise<void>;
+  box: MyBox | null;
+  nearby: NearbyBox[];
+  scanning: boolean;
+  scan: () => Promise<void>;
+  chooseBox: (b: NearbyBox) => Promise<void>;
+  identify: (b: NearbyBox) => Promise<void>;
+  forgetBox: () => Promise<void>;
   connect: () => Promise<void>;
   disconnect: () => void;
   saveSlots: (slots: Slot[]) => Promise<void>;
@@ -66,6 +79,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const savedRef = useRef<Saved | null>(null);
   const pendingTaken = useRef(false); // "taken" pressed while offline: turn the box light off on next connect
   const [permTick, setPermTick] = useState(0); // a permission changed: schedule the phone alarms again
+  const [nearby, setNearby] = useState<NearbyBox[]>([]);
+  const [scanning, setScanning] = useState(false);
+  const scanTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const persist = useCallback(async (next: Saved) => {
     savedRef.current = next;
@@ -84,7 +100,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       startReminders(s).catch(() => {}).finally(() => connect());
     });
     const t = setInterval(() => setNow(new Date()), 20000); // due/next states follow the clock
-    return () => { clearInterval(t); cleanup(); ble.stopDeviceScan(); };
+    return () => { clearInterval(t); cleanup(); stopScan(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -158,24 +174,80 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function connect() {
-    if (device) return;
+  function stopScan() {
+    ble.stopDeviceScan();
+    if (scanTimer.current) clearTimeout(scanTimer.current);
+    scanTimer.current = null;
+    setScanning(false);
+  }
+
+  // Scan up to `ms` for pill boxes. `match` sees every box heard with its ID; the first one it accepts stops the scan
+  // and goes to `onMatch`. `onTimeout` runs when the time is up with no match.
+  async function scanBoxes(ms: number, match: (d: Device, id: string) => boolean, onMatch: (d: Device) => void, onTimeout: () => void) {
     if (!(await requestPermissions())) return setStatus('Bluetooth permission denied');
-    setStatus(`Searching for ${DEVICE_NAME}...`);
-    const timer = setTimeout(() => {
-      ble.stopDeviceScan();
-      setStatus(`${DEVICE_NAME} not found. Is it powered on?`);
-    }, 15000);
+    stopScan();
+    setScanning(true);
+    scanTimer.current = setTimeout(() => { stopScan(); onTimeout(); }, ms);
     ble.startDeviceScan(null, null, (error, d) => {
       if (error) {
-        clearTimeout(timer);
+        stopScan();
         return setStatus('Scan error: ' + error.message + ' (is Bluetooth on?)');
       }
-      if (!d || (d.name !== DEVICE_NAME && d.localName !== DEVICE_NAME)) return;
-      ble.stopDeviceScan();
-      clearTimeout(timer);
-      onFound(d);
+      const id = boxIdOf(d?.name) ?? boxIdOf(d?.localName);
+      if (!d || id === null || !match(d, id)) return;
+      stopScan();
+      onMatch(d);
     });
+  }
+
+  // Reconnect to this phone's box only; with no box picked yet, list the nearby ones instead
+  async function connect() {
+    if (device) return;
+    const box = savedRef.current?.box;
+    if (!box) return scan();
+    const name = boxLabel(box.id);
+    setStatus(`Searching for ${name}...`);
+    await scanBoxes(15000, (d, id) => d.id === box.deviceId || (!!box.id && id === box.id), onFound,
+      () => setStatus(`${name} not found. Is it powered on and nearby?`));
+  }
+
+  // Fill `nearby` with every box heard for 10 s, strongest signal first, for the picker
+  async function scan() {
+    let found = 0;
+    setNearby([]);
+    setStatus('Looking for pill boxes...');
+    await scanBoxes(10000, (d, id) => {
+      found++;
+      setNearby((list) => [...list.filter((b) => b.device.id !== d.id), { device: d, id, rssi: d.rssi }]
+        .sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999)));
+      return false;
+    }, () => {}, () => setStatus(found ? 'Choose your box' : 'No pill box found. Is it powered on and nearby?'));
+  }
+
+  async function chooseBox(b: NearbyBox) {
+    stopScan();
+    await persist({ ...savedRef.current!, box: { deviceId: b.device.id, id: b.id } });
+    setNearby([]);
+    await onFound(b.device);
+  }
+
+  // "Which one is it?": that box flashes all its compartments for 5 s. Connects only for this; sends no schedule.
+  async function identify(b: NearbyBox) {
+    stopScan();
+    try {
+      const dev = await b.device.connect();
+      await dev.discoverAllServicesAndCharacteristics();
+      await write(dev, { identify: true });
+      await dev.cancelConnection();
+    } catch (e) {
+      Alert.alert('Could not reach that box', errMsg(e));
+    }
+  }
+
+  async function forgetBox() {
+    await persist({ ...savedRef.current!, box: null });
+    await device?.cancelConnection().catch(() => {});
+    await scan();
   }
 
   async function saveSlots(slots: Slot[]) {
@@ -241,6 +313,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       slots: saved.slots ?? DEFAULT_SLOTS, boxes: saved.boxes ?? DEFAULT_BOXES, taken: saved.taken, since: saved.since, now, device, status,
       lastSync, snoozedUntil: snoozedUntil && snoozedUntil > now ? snoozedUntil : null, lastTaken,
       reminders: remindersOn, setReminders,
+      box: saved.box ?? null, nearby, scanning, scan, chooseBox, identify, forgetBox,
       connect, disconnect: () => device?.cancelConnection(), saveSlots, setBoxes, markTaken, snooze,
     }}>
       {children}

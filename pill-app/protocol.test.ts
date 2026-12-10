@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEFAULT_SLOTS, adherence, buildPayload, doseKey, doseStatus, doses, dueDose, formatTime, isValidTime, nextDose,
+  DEFAULT_SLOTS, adherence, boxIdOf, boxLabel, buildPayload, doseKey, doseStatus, doses, dueDose, formatTime, isValidTime, nextDose,
   reminderText, reminders, slotsFromBox, type Slot,
 } from './protocol.ts';
 
@@ -79,4 +79,14 @@ test('phone alarms: one daily alarm for every-day slots, weekly ones otherwise',
   assert.ok(reminders(DEFAULT_SLOTS.map((x) => ({ ...x, on: true, pills: [{ box: 1, count: 1 }], days: 63 }))).length <= 64);
   assert.deepEqual(reminderText(DEFAULT_SLOTS[0]), { title: 'Morning time', body: 'Take 2 pills: compartment 1, compartment 2' });
   assert.equal(reminderText({ ...s, pills: [{ box: 3, count: 2 }] }).body, 'Take 2 pills: compartment 3 (x2)');
+});
+
+test('box IDs from the advertised name', () => {
+  assert.equal(boxIdOf('PillPal-A3F2'), 'A3F2');
+  assert.equal(boxIdOf('PillPal'), ''); // old firmware
+  assert.equal(boxIdOf('PillPal-a3f2'), null);
+  assert.equal(boxIdOf('PillPal-A3F'), null);
+  assert.equal(boxIdOf('Galaxy Buds'), null);
+  assert.equal(boxIdOf(null), null);
+  assert.equal(boxLabel('A3F2'), 'Box A3F2');
 });

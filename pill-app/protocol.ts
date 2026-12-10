@@ -1,5 +1,13 @@
 // BLE protocol shared with FINAL_workshop_code_DSUTD.ino — keep the UUIDs in sync.
 export const DEVICE_NAME = 'PillPal';
+// Each box advertises "PillPal-A3F2" and shows "Box A3F2" on its screen. Returns the ID ("A3F2"), '' for a box with
+// the old firmware (plain "PillPal", no ID), or null when the name is not a pill box.
+export function boxIdOf(name: string | null | undefined): string | null {
+  if (name === DEVICE_NAME) return '';
+  const m = name ? /^PillPal-([0-9A-F]{4})$/.exec(name) : null;
+  return m ? m[1] : null;
+}
+export const boxLabel = (id: string) => (id ? `Box ${id}` : 'Pill box (old firmware)');
 export const SERVICE_UUID = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
 export const SCHEDULE_UUID = '1c95d5e3-d8f7-413a-bf3d-7a2e5d7be87e';
 export const MAX_PAYLOAD = 512; // firmware buffer size

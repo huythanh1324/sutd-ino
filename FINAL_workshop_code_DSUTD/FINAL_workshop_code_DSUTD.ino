@@ -16,7 +16,9 @@
   -CS        -> GPIO 5
   Status LED on GPIO 26: flashes with the compartments while a dose is due.
 
-  BLE: advertises as "PillPal". The phone app writes JSON to SCHEDULE_UUID, e.g.
+  BLE: advertises as "PillPal-XXXX", XXXX = this board's ID from its chip MAC, also shown as "Box XXXX"
+  at the top right of the OLED home screen so each phone can pick its own box when there are several.
+  The phone app writes JSON to SCHEDULE_UUID, e.g.
     {"now":1730448000,"slots":[{"time":"Morning","at":"07:00","days":31,"1":2,"3":1}]}
   "now" is the phone's local time (epoch seconds) and sets the clock; "slots" is saved to flash.
   Each slot is a dose: compartment number -> pill count (2 pills from box 1, 1 from box 3), "days" bit 0 = Monday.
@@ -25,6 +27,7 @@
   Pill box lights (pick the hardware with LED_MODE 1-4, wiring in LED_WIRING.md):
   when a dose is due, every compartment in it lights (compartment 1 = box 0) and
   stays lit until the app writes {"taken":true}; {"snooze":15} turns them off for 15 min.
+  {"identify":true} flashes every compartment fast for 5 s ("which box is this?" in the app's box picker).
   Serial accepts the same JSON lines.
 
   OLED reminder screens:
@@ -42,7 +45,8 @@
 #include <sys/time.h>
 
 // --- BLE config ---
-#define BLE_NAME "PillPal"
+#define BLE_NAME "PillPal"  // + "-" + boxId
+char boxId[5];              // last 2 bytes of the chip MAC, e.g. "A3F2"
 #define SERVICE_UUID        "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
 #define SCHEDULE_UUID       "1c95d5e3-d8f7-413a-bf3d-7a2e5d7be87e"
 
@@ -68,6 +72,10 @@ int lastDueSlot = -1;        // schedule index of the dose due now
 time_t lastDueAt = 0;        // when it became due; changes for every occurrence
 time_t snoozeUntil = 0;      // 0 = not snoozed
 int snoozedSlot = -1;
+#define IDENTIFY_MS 5000UL   // {"identify":true}: all compartments flash fast so you can see which box it is
+#define IDENTIFY_BLINK_MS 250UL
+unsigned long identifyStart = 0;
+bool identifying = false;
 
 #define STATUS_LED 26
 
@@ -114,6 +122,11 @@ void applySchedule() {
       boxesChanged = true;
       snoozeUntil = 0;
       Serial.println(F("Boxes off: taken"));
+    }
+    if (doc["identify"] | false) {
+      identifyStart = millis();
+      identifying = true;
+      Serial.println(F("Identify: flashing all boxes"));
     }
     if (doc["snooze"].is<int>() && lastDueSlot >= 0) {  // minutes; the boxes go dark, then light again
       snoozeUntil = time(nullptr) + doc["snooze"].as<int>() * 60;
@@ -237,14 +250,19 @@ bool anyLit() {
   return false;
 }
 
+// While identifying every box flashes fast; otherwise the lit ones follow the slow dose blink
+bool fastOn() { return (millis() - identifyStart) / IDENTIFY_BLINK_MS % 2 == 0; }
+bool boxOn(int i) { return identifying ? fastOn() : boxLit[i] && blinkOn; }
+
 void showBoxes() {
-  digitalWrite(STATUS_LED, anyLit() && blinkOn);
+  bool any = identifying ? fastOn() : anyLit() && blinkOn;
+  digitalWrite(STATUS_LED, any);
 #if LED_MODE == 1
-  digitalWrite(STRIP_PIN, anyLit() && blinkOn);
+  digitalWrite(STRIP_PIN, any);
 #elif LED_MODE == 2
   // The first bit shifted travels to the last chip, so send box 31 first and box 0 (chip 1, QA) last
   for (int i = SR_OUTPUTS - 1; i >= 0; i--) {
-    digitalWrite(SR_DATA, i < MAX_BOXES && boxLit[i] && blinkOn);
+    digitalWrite(SR_DATA, i < MAX_BOXES && boxOn(i));
     digitalWrite(SR_CLOCK, HIGH);
     digitalWrite(SR_CLOCK, LOW);
   }
@@ -252,10 +270,10 @@ void showBoxes() {
   digitalWrite(SR_LATCH, LOW);
 #elif LED_MODE == 3
   strip.clear();
-  for (int i = 0; i < MAX_BOXES; i++) if (boxLit[i] && blinkOn) strip.setPixelColor(boxPixel(i), strip.Color(255, 255, 255));
+  for (int i = 0; i < MAX_BOXES; i++) if (boxOn(i)) strip.setPixelColor(boxPixel(i), strip.Color(255, 255, 255));
   strip.show();
 #elif LED_MODE == 4
-  for (int i = 0; i < (int)(sizeof(BOX_PINS) / sizeof(BOX_PINS[0])); i++) digitalWrite(BOX_PINS[i], boxLit[i] && blinkOn);
+  for (int i = 0; i < (int)(sizeof(BOX_PINS) / sizeof(BOX_PINS[0])); i++) digitalWrite(BOX_PINS[i], boxOn(i));
 #endif
 }
 
@@ -326,6 +344,10 @@ void updateBoxes() {
   }
   bool on = (millis() - blinkStart) / BLINK_MS % 2 == 0;
   if (on != blinkOn) { blinkOn = on; boxesChanged = true; }
+  if (identifying) {
+    boxesChanged = true;  // fast blink: redraw every loop
+    if (millis() - identifyStart >= IDENTIFY_MS) identifying = false;  // last redraw puts the dose lights back
+  }
   if (boxesChanged) showBoxes();
   boxesChanged = false;
 }
@@ -372,7 +394,7 @@ String countdown(time_t at) {
 }
 
 // Top bar on every screen: weekday + clock on the left, a title on the right
-void drawHeader(const __FlashStringHelper *title) {
+void drawHeader(const String &title) {
   display.clearDisplay();
   display.setTextSize(1);
   display.setCursor(0, 0);
@@ -404,7 +426,7 @@ void drawMessage(const __FlashStringHelper *big, const __FlashStringHelper *smal
 
 // Home: the next dose, when, and what it contains
 void drawHomeScreen() {
-  drawHeader(F("PillPal"));
+  drawHeader(String(F("Box ")) + boxId);  // the ID the app lists, so you can pick this box
   time_t at;
   int slot = clockSet ? nextSlot(at) : -1;
   if (schedule.as<JsonArray>().size() == 0) drawMessage(F("No doses"), F("Set them in the app"));
@@ -501,9 +523,13 @@ void setup() {
   scheduleJson = prefs.getString("slots", "[]");
   deserializeJson(schedule, scheduleJson);
 
+  uint64_t mac = ESP.getEfuseMac();  // bytes in address order from the lowest: the last 2 are bits 32-47
+  snprintf(boxId, sizeof(boxId), "%02X%02X", (uint8_t)(mac >> 32), (uint8_t)(mac >> 40));
+  Serial.printf("Box ID: %s\n", boxId);
+
   // --- BLE init ---
 #ifndef WOKWI  // Wokwi does not simulate Bluetooth; scheduleChar stays null
-  BLEDevice::init(BLE_NAME);
+  BLEDevice::init(String(BLE_NAME "-") + boxId);  // the name goes in the scan response when the packet is full
   BLEServer *server = BLEDevice::createServer();
   server->setCallbacks(new ServerCallbacks());
   BLEService *service = server->createService(SERVICE_UUID);
@@ -514,7 +540,7 @@ void setup() {
   service->start();
   BLEDevice::getAdvertising()->addServiceUUID(SERVICE_UUID);
   BLEDevice::startAdvertising();
-  Serial.println(F("BLE advertising as \"" BLE_NAME "\""));
+  Serial.printf("BLE advertising as \"" BLE_NAME "-%s\"\n", boxId);
 #endif
 
   Serial.println(F("PillPal ready"));

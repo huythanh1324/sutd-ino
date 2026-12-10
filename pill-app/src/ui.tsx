@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleProp, StyleSheet, Text, View, ViewStyle } f
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import type { Pill } from '../protocol';
+import { boxLabel, type Pill } from '../protocol';
 import { useStore } from './store';
 
 export const C = {
@@ -62,11 +62,13 @@ export function Button({ title, icon, outline, onPress, disabled }: {
 
 // Bluetooth state; tap for the Bluetooth screen
 export function ConnBadge() {
-  const { device } = useStore();
+  const { device, box } = useStore();
   return (
     <Pressable accessibilityRole="button" onPress={() => router.push('/bluetooth')} style={s.badge}>
       <Ionicons name="bluetooth" size={16} color={device ? C.primary : C.muted} />
-      <Text style={s.badgeText}>{device ? 'Connected' : 'Not connected'}</Text>
+      <Text style={s.badgeText}>
+        {!box ? 'Choose your box' : device ? `Connected to ${boxLabel(box.id)}` : `${boxLabel(box.id)} not connected`}
+      </Text>
       <View style={[s.dot, { backgroundColor: device ? C.green : '#B8C2D6' }]} />
     </Pressable>
   );
