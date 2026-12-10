@@ -1,12 +1,12 @@
 import { Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { DAYS, dayLabel, dueDose, formatTime, hhmm, nextDose, plural } from '../../../protocol';
+import { MAX_BOXES, DAYS, dayLabel, dueDose, formatTime, hhmm, nextDose, plural } from '../../../protocol';
 import { useStore } from '../../store';
 import { Button, C, Card, ConnBadge, PillGrid, Screen, s } from '../../ui';
 
 export default function Home() {
-  const { slots, boxes, taken, now, snoozedUntil } = useStore();
+  const { slots, taken, now, snoozedUntil } = useStore();
   const due = dueDose(slots, taken, now);
   const dose = due ?? nextDose(slots, now);
   const slot = dose ? slots[dose.slot] : null;
@@ -45,7 +45,7 @@ export default function Home() {
 
       <Text style={s.h2}>Today&apos;s Pillbox Guide</Text>
       <Card style={[s.row, { justifyContent: 'space-around' }]}>
-        <PillGrid compact count={boxes} take={dose?.items} />
+        <PillGrid compact count={MAX_BOXES} take={dose?.items} />
         {dose && slot && (
           <View style={{ alignItems: 'center' }}>
             <Text style={s.body}>{DAYS[dose.day]} {slot.name}</Text>

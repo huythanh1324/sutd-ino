@@ -75,7 +75,7 @@ export async function scheduleReminders(slots: Slot[], on: boolean) {
     const { title, body } = reminderText(slots[r.slot]);
     const time = { hour: r.hour, minute: r.minute, channelId: CHANNEL, delivery: 'alarmClock' as const };
     await Notifications.scheduleNotificationAsync({
-      identifier: `${DOSE}${r.slot}-${r.weekday ?? 'daily'}`,
+      identifier: `${DOSE}${slots[r.slot].id}-${r.weekday ?? 'daily'}`,
       content: content(title, body),
       trigger: r.weekday
         ? { type: Notifications.SchedulableTriggerInputTypes.WEEKLY, weekday: r.weekday, ...time }

@@ -16,24 +16,45 @@ export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 export const ALL_DAYS = 127;
 
-// Each compartment of the pill box holds one kind of medicine, numbered from 1 (box 1 = firmware box 0)
+// The pill box has 20 compartments (5 rows of 4), each holding one kind of medicine, numbered from 1
+// (box 1 = firmware box 0). Matches MAX_BOXES in the firmware.
 export const MAX_BOXES = 20;
-export const DEFAULT_BOXES = 8; // testing with the first 2 rows (8 compartments) wired to the strip
 
 // What to take from one compartment
 export type Pill = { box: number; count: number };
-// One dose time; days: bit 0 = Monday ... bit 6 = Sunday
-export type Slot = { name: string; at: string; days: number; on: boolean; pills: Pill[] };
-// One occurrence of a slot; pills = total pill count, items = what to take from which compartment
-export type Dose = { day: number; slot: number; time: Date; pills: number; items: Pill[] };
+// One dose time; days: bit 0 = Monday ... bit 6 = Sunday. id stays the same when times are added, removed or
+// reordered, so the taken history follows the right time (the first app version's slots get their old index as id).
+export type Slot = { id: string; name: string; at: string; days: number; on: boolean; pills: Pill[] };
+// One occurrence of a slot; slot = its index in the current list, pills = total pill count,
+// items = what to take from which compartment
+export type Dose = { day: number; slot: number; slotId: string; time: Date; pills: number; items: Pill[] };
 export type DoseStatus = 'taken' | 'missed' | 'due' | 'upcoming';
 
 export const DEFAULT_SLOTS: Slot[] = [
-  { name: 'Morning', at: '07:00', days: ALL_DAYS, on: true, pills: [{ box: 1, count: 1 }, { box: 2, count: 1 }] },
-  { name: 'Noon', at: '12:00', days: ALL_DAYS, on: true, pills: [{ box: 2, count: 1 }] },
-  { name: 'Night', at: '20:00', days: ALL_DAYS, on: true, pills: [{ box: 3, count: 1 }] },
-  { name: 'Backup', at: '22:00', days: ALL_DAYS, on: false, pills: [] },
+  { id: '0', name: 'Morning', at: '07:00', days: ALL_DAYS, on: true, pills: [{ box: 1, count: 1 }, { box: 2, count: 1 }] },
+  { id: '1', name: 'Noon', at: '12:00', days: ALL_DAYS, on: true, pills: [{ box: 2, count: 1 }] },
+  { id: '2', name: 'Night', at: '20:00', days: ALL_DAYS, on: true, pills: [{ box: 3, count: 1 }] },
 ];
+
+// Up to 8 dose times: 8 x 7 weekly phone alarms stays under iOS's 64 scheduled notifications.
+// The box takes at most MAX_PAYLOAD bytes per write, so many compartments per time can hit payloadFits() first.
+export const MAX_SLOTS = 8;
+export const NAME_MAX = 10; // the box's home screen shows 10 characters of the name
+
+// Slots saved before ids existed get their position as id, which matches their old history keys
+export const withIds = (slots: (Omit<Slot, 'id'> & { id?: string })[]): Slot[] =>
+  slots.map((s, i) => ({ ...s, id: s.id || String(i) }));
+export const newSlotId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+export const sortSlots = (slots: Slot[]) => [...slots].sort((a, b) => a.at.localeCompare(b.at));
+
+// A name for a new time from when it is, e.g. "Morning"; the box's font is ASCII only
+export function nameFor(at: string) {
+  const h = Number(at.slice(0, 2));
+  return h < 5 ? 'Night' : h < 11 ? 'Morning' : h < 14 ? 'Noon' : h < 18 ? 'Afternoon' : h < 21 ? 'Evening' : 'Night';
+}
+export const cleanName = (name: string) => name.replace(/[^\x20-\x7E]/g, '').trim().slice(0, NAME_MAX);
+
+export const newSlot = (at = '08:00'): Slot => ({ id: newSlotId(), name: nameFor(at), at, days: ALL_DAYS, on: true, pills: [] });
 
 export const doseItems = (s: Slot) => s.pills.filter((p) => p.count > 0).sort((a, b) => a.box - b.box);
 export const totalPills = (s: Slot) => doseItems(s).reduce((n, p) => n + p.count, 0);
@@ -59,12 +80,17 @@ export function buildPayload(slots: Slot[], now: Date) {
   };
 }
 
+// The box can only take MAX_PAYLOAD bytes in one write (time 1 Jan 2100 = the longest "now")
+export const payloadFits = (slots: Slot[]) =>
+  JSON.stringify(buildPayload(slots, new Date(2100, 0, 1))).length <= MAX_PAYLOAD;
+
 // The box returns the saved slots array. Only this app's format (with "days") maps back onto slots.
 export function slotsFromBox(json: string): Slot[] {
   try {
     const arr = JSON.parse(json);
     if (!Array.isArray(arr) || !arr.length || !arr.every((s) => typeof s?.days === 'number')) return [];
-    return arr.map(({ time = '', at = '', days, ...rest }) => ({
+    return arr.map(({ time = '', at = '', days, ...rest }, i) => ({
+      id: String(i),
       name: String(time),
       at: isValidTime(at) ? at : '08:00',
       days: days || ALL_DAYS,
@@ -80,7 +106,7 @@ export function slotsFromBox(json: string): Slot[] {
 
 export const mondayIndex = (date: Date) => (date.getDay() + 6) % 7;
 const ymd = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-export const doseKey = (d: Dose) => `${ymd(d.time)}#${d.slot}`;
+export const doseKey = (d: Dose) => `${ymd(d.time)}#${d.slotId}`;
 
 // Every dose of the turned-on slots with from <= time <= to, oldest first
 export function doses(slots: Slot[], from: Date, to: Date): Dose[] {
@@ -94,7 +120,7 @@ export function doses(slots: Slot[], from: Date, to: Date): Dose[] {
       const [h, m] = s.at.split(':').map(Number);
       const time = new Date(day);
       time.setHours(h, m, 0, 0);
-      if (time >= from && time <= to) out.push({ day: d, slot: i, time, pills: totalPills(s), items: doseItems(s) });
+      if (time >= from && time <= to) out.push({ day: d, slot: i, slotId: s.id, time, pills: totalPills(s), items: doseItems(s) });
     });
   }
   return out.sort((a, b) => a.time.getTime() - b.time.getTime());

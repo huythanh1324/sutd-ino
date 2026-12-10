@@ -3,8 +3,8 @@ import { Alert, PermissionsAndroid, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BleManager, Device, Subscription } from 'react-native-ble-plx';
 import {
-  DEFAULT_BOXES, DEFAULT_SLOTS, MAX_PAYLOAD, SCHEDULE_UUID, SERVICE_UUID,
-  Dose, Slot, boxIdOf, boxLabel, buildPayload, doseKey, dueDose, fromBase64, slotsFromBox, toBase64,
+  DEFAULT_SLOTS, MAX_PAYLOAD, SCHEDULE_UUID, SERVICE_UUID,
+  Dose, Slot, boxIdOf, boxLabel, buildPayload, doseKey, dueDose, fromBase64, slotsFromBox, sortSlots, toBase64, withIds,
 } from '../protocol';
 import { allowExactAlarms, allowReminders, clearReminders, scheduleReminders, scheduleSnooze } from './reminders';
 
@@ -12,7 +12,7 @@ const ble = new BleManager();
 const KEY = 'pillpal';
 
 type Saved = {
-  slots: Slot[] | null; taken: Record<string, string>; since: number; boxes?: number;
+  slots: Slot[] | null; taken: Record<string, string>; since: number;
   reminders?: boolean; // phone alarms at each dose time (default on)
   exactAsked?: boolean; // asked once at launch for Android exact alarms
   box?: MyBox | null; // the pill box this phone uses; null until picked on the Bluetooth screen
@@ -25,7 +25,6 @@ export type NearbyBox = { device: Device; id: string; rssi: number | null };
 
 type Store = {
   slots: Slot[];
-  boxes: number; // compartments on the pill box
   taken: Record<string, string>; // doseKey -> ISO time it was taken
   since: number; // first launch; older doses don't count as missed
   now: Date;
@@ -46,7 +45,6 @@ type Store = {
   connect: () => Promise<void>;
   disconnect: () => void;
   saveSlots: (slots: Slot[]) => Promise<void>;
-  setBoxes: (n: number) => Promise<void>;
   markTaken: (dose: Dose) => Promise<void>;
   snooze: () => Promise<boolean>;
 };
@@ -93,6 +91,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     AsyncStorage.getItem(KEY).then((raw) => {
       const s: Saved = raw ? JSON.parse(raw) : { slots: null, taken: {}, since: Date.now() };
       if (s.slots && !s.slots.every((x) => Array.isArray(x.pills))) s.slots = null; // from the first test build
+      if (s.slots) s.slots = withIds(s.slots);
       savedRef.current = s;
       setSaved(s);
       if (!raw) AsyncStorage.setItem(KEY, JSON.stringify(s));
@@ -250,7 +249,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await scan();
   }
 
-  async function saveSlots(slots: Slot[]) {
+  // Kept in time order; the box and the phone alarms get the whole list again
+  async function saveSlots(list: Slot[]) {
+    const slots = sortSlots(list);
     await persist({ ...savedRef.current!, slots });
     if (!device) return Alert.alert('Saved on this phone', 'Connect to the pill box to send it the new schedule.');
     try {
@@ -258,16 +259,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setLastSync(new Date());
     } catch (e) {
       Alert.alert('Saved, but not sent to the pill box', errMsg(e));
-    }
-  }
-
-  // Fewer compartments: doses lose the ones that are gone
-  async function setBoxes(n: number) {
-    const s = savedRef.current!;
-    await persist({ ...s, boxes: n });
-    const slots = s.slots ?? DEFAULT_SLOTS;
-    if (slots.some((x) => x.pills.some((p) => p.box > n))) {
-      await saveSlots(slots.map((x) => ({ ...x, pills: x.pills.filter((p) => p.box <= n) })));
     }
   }
 
@@ -310,11 +301,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   if (!saved) return null;
   return (
     <Ctx.Provider value={{
-      slots: saved.slots ?? DEFAULT_SLOTS, boxes: saved.boxes ?? DEFAULT_BOXES, taken: saved.taken, since: saved.since, now, device, status,
+      slots: saved.slots ?? DEFAULT_SLOTS, taken: saved.taken, since: saved.since, now, device, status,
       lastSync, snoozedUntil: snoozedUntil && snoozedUntil > now ? snoozedUntil : null, lastTaken,
       reminders: remindersOn, setReminders,
       box: saved.box ?? null, nearby, scanning, scan, chooseBox, identify, forgetBox,
-      connect, disconnect: () => device?.cancelConnection(), saveSlots, setBoxes, markTaken, snooze,
+      connect, disconnect: () => device?.cancelConnection(), saveSlots, markTaken, snooze,
     }}>
       {children}
     </Ctx.Provider>

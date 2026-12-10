@@ -1,12 +1,12 @@
 import { Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { DAY_NAMES, dayLabel, dueDose, formatTime, nextDose, plural } from '../../protocol';
+import { MAX_BOXES, DAY_NAMES, dayLabel, dueDose, formatTime, nextDose, plural } from '../../protocol';
 import { useStore } from '../store';
 import { Button, C, Card, ConnBadge, PillGrid, Screen, s } from '../ui';
 
 export default function Take() {
-  const { slots, boxes, taken, now, markTaken, snooze } = useStore();
+  const { slots, taken, now, markTaken, snooze } = useStore();
   const due = dueDose(slots, taken, now);
   const dose = due ?? nextDose(slots, now);
   if (!dose) {
@@ -24,7 +24,7 @@ export default function Take() {
         </Text>
       </View>
       <Card style={{ alignItems: 'center' }}>
-        <PillGrid count={boxes} take={dose.items} />
+        <PillGrid count={MAX_BOXES} take={dose.items} />
       </Card>
       <Card style={{ gap: 10, backgroundColor: '#EAF1FD' }}>
         {dose.items.map((p) => (

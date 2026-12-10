@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { boxLabel, formatTime, hhmm } from '../../protocol';
+import { MAX_BOXES, boxLabel, formatTime, hhmm } from '../../protocol';
 import { NearbyBox, useStore } from '../store';
 import { Button, C, Card, PillGrid, Screen, s } from '../ui';
 
@@ -77,7 +77,7 @@ function Picker() {
 }
 
 export default function Bluetooth() {
-  const { box, device, status, lastSync, boxes, connect, disconnect, forgetBox } = useStore();
+  const { box, device, status, lastSync, connect, disconnect, forgetBox } = useStore();
   const [lastRssi, setRssi] = useState<number | null>(null);
   const rssi = device ? lastRssi : null;
 
@@ -102,7 +102,7 @@ export default function Bluetooth() {
           <Ionicons name="bluetooth" size={36} color={C.primary} />
         </View>
         <Text style={{ fontSize: 26, color: device ? C.primary : C.muted, letterSpacing: 4 }}>•••</Text>
-        <PillGrid compact count={boxes} />
+        <PillGrid compact count={MAX_BOXES} />
       </View>
 
       {!box ? <Picker /> : (

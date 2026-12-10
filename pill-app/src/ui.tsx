@@ -117,10 +117,12 @@ export function Stepper({ value, min, max, label, onChange }: {
   );
 }
 
-const ICONS:(keyof typeof Ionicons.glyphMap)[] = ['sunny', 'sunny', 'moon', 'time-outline'];
-const ICON_COLORS = [C.sun, C.sun, C.primary, C.primary];
-export const SlotIcon = ({ index, size = 32 }: { index: number; size?: number }) =>
-  <Ionicons name={ICONS[index] ?? 'time-outline'} size={size} color={ICON_COLORS[index] ?? C.primary} />;
+// Sun for daytime doses, moon for the evening and night ones
+export function SlotIcon({ at, size = 32 }: { at: string; size?: number }) {
+  const h = Number(at.slice(0, 2));
+  const day = h >= 5 && h < 18;
+  return <Ionicons name={day ? 'sunny' : 'moon'} size={size} color={day ? C.sun : C.primary} />;
+}
 
 export const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: C.bg },

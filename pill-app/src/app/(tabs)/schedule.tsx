@@ -1,29 +1,25 @@
 import { Pressable, Switch, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { MAX_BOXES, doseItems, formatTime, plural, totalPills } from '../../../protocol';
+import { MAX_SLOTS, doseItems, formatTime, plural, totalPills } from '../../../protocol';
 import { useStore } from '../../store';
-import { C, Card, Screen, SlotIcon, Stepper, s } from '../../ui';
+import { Button, C, Card, Screen, SlotIcon, s } from '../../ui';
 
 export default function Schedule() {
-  const { slots, boxes, saveSlots, setBoxes } = useStore();
+  const { slots, saveSlots } = useStore();
+  const full = slots.length >= MAX_SLOTS;
   return (
     <Screen title="Schedule">
-      <Card style={s.rowBetween}>
-        <View>
-          <Text style={s.h2}>Pill box</Text>
-          <Text style={s.muted}>Compartments, one medicine each</Text>
-        </View>
-        <Stepper value={boxes} min={1} max={MAX_BOXES} label="compartments" onChange={setBoxes} />
-      </Card>
-
       <Text style={s.h2}>Your Medication Schedule</Text>
-      {slots.map((slot, i) => {
+      {slots.length === 0 && (
+        <Card><Text style={s.muted}>No dose times yet. Add one to start lighting up your pill box.</Text></Card>
+      )}
+      {slots.map((slot) => {
         const items = doseItems(slot);
         return (
-          <Pressable key={i} accessibilityRole="button" onPress={() => router.push({ pathname: '/edit', params: { slot: i } })}>
+          <Pressable key={slot.id} accessibilityRole="button" onPress={() => router.push({ pathname: '/edit', params: { id: slot.id } })}>
             <Card style={s.row}>
-              <SlotIcon index={i} size={38} />
+              <SlotIcon at={slot.at} size={38} />
               <View style={{ flex: 1 }}>
                 <Text style={s.body}>{slot.name}</Text>
                 <Text style={s.h2}>{formatTime(slot.at)}</Text>
@@ -32,14 +28,18 @@ export default function Schedule() {
                 </Text>
               </View>
               <Switch accessibilityLabel={`${slot.name} on`} value={slot.on} trackColor={{ true: C.primary }}
-                onValueChange={(on) => saveSlots(slots.map((x, j) => (j === i ? { ...x, on } : x)))} />
+                onValueChange={(on) => saveSlots(slots.map((x) => (x.id === slot.id ? { ...x, on } : x)))} />
             </Card>
           </Pressable>
         );
       })}
+      <Button icon="add" outline title={full ? `Up to ${MAX_SLOTS} dose times` : 'Add a dose time'} disabled={full}
+        onPress={() => router.push({ pathname: '/edit', params: { id: 'new' } })} />
       <Card style={[s.row, { backgroundColor: '#EAF1FD' }]}>
         <Ionicons name="information-circle-outline" size={24} color={C.primary} />
-        <Text style={[s.muted, { flex: 1 }]}>Tap a time to choose how many pills to take from each compartment, or turn it off.</Text>
+        <Text style={[s.muted, { flex: 1 }]}>
+          Tap a time to change it, choose how many pills to take from each compartment, or delete it.
+        </Text>
       </Card>
     </Screen>
   );

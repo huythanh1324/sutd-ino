@@ -1,34 +1,68 @@
 import { useState } from 'react';
-import { Pressable, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, Switch, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
-import { DAYS, doseItems, formatTime, hhmm, plural, totalPills } from '../../protocol';
+import {
+  MAX_BOXES, NAME_MAX, DAYS, Slot, cleanName, doseItems, formatTime, hhmm, nameFor, newSlot, payloadFits, plural, totalPills,
+} from '../../protocol';
 import { useStore } from '../store';
 import { Button, C, Card, PillGrid, Screen, SlotIcon, Stepper, s } from '../ui';
 
+// The next full hour, as the time for a new dose
+const nextHour = () => `${String((new Date().getHours() + 1) % 24).padStart(2, '0')}:00`;
+
 export default function Edit() {
-  const { slots, boxes, saveSlots } = useStore();
-  const i = Number(useLocalSearchParams<{ slot: string }>().slot) || 0;
-  const [slot, setSlot] = useState(slots[i]);
+  const { slots } = useStore();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const found = slots.find((x) => x.id === id);
+  if (id !== 'new' && !found) {
+    return <Screen back title="Edit Schedule"><Text style={s.muted}>This dose time was deleted.</Text></Screen>;
+  }
+  return <EditSlot initial={found ?? newSlot(nextHour())} isNew={!found} />;
+}
+
+function EditSlot({ initial, isNew }: { initial: Slot; isNew: boolean }) {
+  const { slots, saveSlots } = useStore();
+  const [slot, setSlot] = useState(initial);
+  const [named, setNamed] = useState(!isNew); // a new time's name follows its time until the user types one
   const [picking, setPicking] = useState(false);
   const [h, m] = slot.at.split(':').map(Number);
   const countOf = (box: number) => slot.pills.find((p) => p.box === box)?.count ?? 0;
   const setCount = (box: number, count: number) =>
     setSlot({ ...slot, pills: [...slot.pills.filter((p) => p.box !== box), { box, count }].filter((p) => p.count > 0) });
 
+  const setTime = (at: string) => setSlot({ ...slot, at, name: named ? slot.name : nameFor(at) });
+
   async function save() {
-    await saveSlots(slots.map((x, j) => (j === i ? slot : x)));
+    const done = { ...slot, name: cleanName(slot.name) || nameFor(slot.at) };
+    const next = isNew ? [...slots, done] : slots.map((x) => (x.id === done.id ? done : x));
+    if (!payloadFits(next)) {
+      Alert.alert('Too much for the pill box',
+        'The box can only store so many doses and compartments. Delete a dose time, or take pills from fewer compartments.');
+      return;
+    }
+    await saveSlots(next);
     router.back();
   }
 
+  const remove = () => Alert.alert(`Delete ${slot.name}?`, `The box and your phone stop reminding you at ${formatTime(slot.at)}.`, [
+    { text: 'Cancel', style: 'cancel' },
+    {
+      text: 'Delete', style: 'destructive',
+      onPress: async () => { await saveSlots(slots.filter((x) => x.id !== slot.id)); router.back(); },
+    },
+  ]);
+
   return (
-    <Screen back title="Edit Schedule"
+    <Screen back title={isNew ? 'New Dose Time' : 'Edit Schedule'}
       right={<Pressable accessibilityRole="button" onPress={save}><Text style={{ color: C.primary, fontSize: 17, fontWeight: '600' }}>Save</Text></Pressable>}>
       <Card style={{ gap: 14 }}>
         <View style={s.row}>
-          <SlotIcon index={i} size={38} />
-          <Text style={[s.h1, { flex: 1 }]}>{slot.name}</Text>
+          <SlotIcon at={slot.at} size={38} />
+          <TextInput accessibilityLabel="Dose name" value={slot.name} maxLength={NAME_MAX} placeholder={nameFor(slot.at)}
+            onChangeText={(name) => { setNamed(true); setSlot({ ...slot, name }); }}
+            style={[s.h1, { flex: 1, paddingVertical: 0 }]} />
           <Switch accessibilityLabel="Dose on" value={slot.on} trackColor={{ true: C.primary }}
             onValueChange={(on) => setSlot({ ...slot, on })} />
         </View>
@@ -42,13 +76,13 @@ export default function Edit() {
         </Pressable>
         {picking && (
           <DateTimePicker mode="time" value={new Date(2000, 0, 1, h, m)}
-            onChange={(e, d) => { setPicking(false); if (e.type === 'set' && d) setSlot({ ...slot, at: hhmm(d) }); }} />
+            onChange={(e, d) => { setPicking(false); if (e.type === 'set' && d) setTime(hhmm(d)); }} />
         )}
       </Card>
 
       <Text style={s.h2}>Pills from each compartment</Text>
       <Card style={{ gap: 12 }}>
-        {Array.from({ length: boxes }, (_, k) => k + 1).map((box) => (
+        {Array.from({ length: MAX_BOXES }, (_, k) => k + 1).map((box) => (
           <View key={box} style={s.rowBetween}>
             <Text style={s.body}>Compartment {box}</Text>
             <Stepper value={countOf(box)} min={0} max={9} label={`pills from compartment ${box}`} onChange={(n) => setCount(box, n)} />
@@ -56,7 +90,7 @@ export default function Edit() {
         ))}
         <View style={s.divider} />
         <View style={[s.row, { justifyContent: 'space-between' }]}>
-          <PillGrid compact count={boxes} take={doseItems(slot)} />
+          <PillGrid compact count={MAX_BOXES} take={doseItems(slot)} />
           <Text style={s.h2}>{plural(totalPills(slot))} in total</Text>
         </View>
       </Card>
@@ -74,7 +108,8 @@ export default function Edit() {
           );
         })}
       </View>
-      <Button title="Save Schedule" onPress={save} />
+      <Button title={isNew ? 'Add Dose Time' : 'Save Schedule'} onPress={save} />
+      {!isNew && <Button outline icon="trash-outline" title="Delete this time" onPress={remove} />}
     </Screen>
   );
 }
